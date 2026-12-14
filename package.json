@@ -1,0 +1,20 @@
+{
+  "name": "obsidian-study-map",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Obsidian plugin: 공부 지도 (큰 그림 지도) with in-card note previews",
+  "scripts": {
+    "port": "python3 scripts/port_template.py",
+    "build": "node esbuild.config.mjs",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/d3": "^7.4.3",
+    "esbuild": "^0.24.0",
+    "obsidian": "latest",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "d3": "7.9.0"
+  }
+}

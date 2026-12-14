@@ -1,0 +1,14 @@
+/* 플러그인 전용: 옵시디언 보기 안에 지도를 앉히는 스타일 */
+.workspace-leaf-content[data-type="study-map"] .view-content{padding:0;overflow:hidden}
+.sm-root{position:relative;display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-interface,Pretendard),"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+/* 옵시디언 기본 버튼 모양 지우기 (지도 버튼은 지도 스타일을 따름) */
+.sm-root button{box-shadow:none;height:auto;margin:0;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit;-webkit-appearance:none;appearance:none}
+.sm-root button:hover{box-shadow:none}
+.sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",var(--font-text,Georgia),serif;font-weight:600;line-height:1.2;margin:0}
+/* 카드 안에 그린 옵시디언 노트 */
+.sm-root .nbb.markdown-rendered{color:var(--ink);font-size:15px;line-height:1.6}
+.sm-root .nbb.markdown-rendered h1,.sm-root .nbb.markdown-rendered h2{font-size:18px;margin:14px 0 6px}
+.sm-root .nbb.markdown-rendered h3,.sm-root .nbb.markdown-rendered h4,.sm-root .nbb.markdown-rendered h5{font-size:16px;margin:12px 0 4px}
+.sm-root .nbb.markdown-rendered table{font-size:14px}
+.sm-root .nbb.markdown-rendered img{max-width:100%}
+.sm-root .nbb .sm-empty{color:var(--sub);font-size:14px;padding:8px 0}
