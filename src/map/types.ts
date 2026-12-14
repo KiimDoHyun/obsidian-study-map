@@ -72,7 +72,7 @@ export interface MapHooks {
   startKey?: string;
   /** Called whenever the focused node changes. */
   onFocus?: (key: string) => void;
-  /** Small per-user settings (only "map.hide" today). */
+  /** Small per-user settings (none used today; kept for hosts). */
   load?: (key: string) => string | null;
   save?: (key: string, value: string) => void;
   /** Obsidian only: draw a vault note inside the card. */
@@ -102,7 +102,6 @@ export interface MapState {
   card: boolean;
   cardView: string;
   crumbs: string[];
-  hide: boolean;
   filter: string | null;
   k: number;
 }

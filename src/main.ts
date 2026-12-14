@@ -7,7 +7,6 @@ import { mountMap } from "./map/map";
 import type { MapApi, MapData } from "./map/types";
 
 const VIEW = "study-map";
-const HIDE_KEY = "study-map-hide";
 
 interface Settings {
   dataPath: string;
@@ -153,14 +152,11 @@ class StudyMapView extends ItemView {
       root.createDiv({ cls: "sm-empty", text: e instanceof Error ? e.message : String(e) });
       return;
     }
-    const app = this.app;
     this.api = mountMap(root, data, {
       startKey: this.lastKey,
       onFocus: (k) => {
         this.lastKey = k;
       },
-      load: (k) => (app.loadLocalStorage(k === "map.hide" ? HIDE_KEY : k) === "1" ? "1" : null),
-      save: (k, v) => app.saveLocalStorage(k === "map.hide" ? HIDE_KEY : k, v),
       openNote: (id) => this.plugin.openNote(id),
       renderNote: (id, el) => this.renderNote(id, el),
       renderWrong: (id, el) => this.renderWrong(id, el),

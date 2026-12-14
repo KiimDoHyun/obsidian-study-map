@@ -2,6 +2,14 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.4
+
+- The card's way back from a sub view is labelled "개념 설명" (the concept's own summary), and the web app's practice questions are made five at a time with the next five made ahead.
+
+## 0.3.3
+
+- Removed the "hide names" practice mode. Detail items in the card always start expanded.
+
 ## 0.3.2
 
 - Study progress and the accuracy filter now sit on their own labelled rows ("학습 진행", "정답률"), apart from the name-hiding toggle.

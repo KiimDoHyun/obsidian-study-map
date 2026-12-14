@@ -201,7 +201,27 @@ export class Study {
   }
 
   /* ---------- making a question in the app (6.1-2) ---------- */
-  private async make(id: string, lv: number | "OX", status: (t: string) => void): Promise<BankQuestion> {
+  private making = new Map<string, Promise<BankQuestion[]>>();
+
+  /** Questions of this concept · level that were never answered (the batch still to go). */
+  private unseen(id: string, lv: number | "OX", except?: BankQuestion) {
+    return [...this.bank.questions, ...this.gen].filter(
+      (q) => q.concept === id && q.lv === lv && q !== except && !q.lastResult && !this.tries.some((t) => t.q === q.ref),
+    ).length;
+  }
+
+  /** One batch (6.1-2 · 5): make `spec.batch`-ish questions in one call, verify them in one call. Shared while running. */
+  private makeBatch(id: string, lv: number | "OX", status: (t: string) => void = () => undefined): Promise<BankQuestion[]> {
+    const key = `${id}|${lv}`;
+    const running = this.making.get(key);
+    if (running) return running;
+    const p = this.make(id, lv, status).finally(() => this.making.delete(key));
+    this.making.set(key, p);
+    return p;
+  }
+
+  private async make(id: string, lv: number | "OX", status: (t: string) => void): Promise<BankQuestion[]> {
+    const COUNT = 5;
     const sample = this.sample;
     if (!sample) throw new Error("이 화면에서는 Claude를 부를 수 없어요");
     const n = this.byId.get(id);
@@ -220,13 +240,13 @@ export class Study {
                 ? "Lv.5 주관식: 「개념」을 설명해 보라고 함. 핵심요소 = 원문에서 이 개념을 설명하는 데 꼭 들어가야 할 요소 2~6개(원문 표기)."
                 : "OX: 원문 문장 하나를 그대로(정답 O) 또는 시험에 나올 만한 말 한 군데만 바꿔 분명히 틀리게(정답 X, 바뀐곳에 「원문 → 문제」)";
     const ask = [
-      "너는 손해사정이론 공부 퀴즈 출제자다. 아래 [자료]에 있는 내용만으로 문제 하나를 만든다. 자료 밖 지식은 쓰지 않는다. 용어는 자료 표기 그대로(띄어쓰기 · 괄호까지).",
+      `너는 손해사정이론 공부 퀴즈 출제자다. 아래 [자료]에 있는 내용만으로 문제 ${COUNT}개를 만든다. 서로 다른 내용 · 다른 문장을 다루고, 정답이 한 패턴으로 몰리지 않게(같은 정답 글자는 2개까지, 객관식 정답이 개념 이름인 문제는 절반 이하, OX는 O · X를 섞음). 자료 밖 지식은 쓰지 않는다. 용어는 자료 표기 그대로(띄어쓰기 · 괄호까지).`,
       `개념: ${label}`,
       `형식: ${rule}`,
       "객관식이면 보기 4개는 모두 그럴듯해야 하고(같은 절의 이웃 개념 · 반대 개념 · 헷갈리는 요건), 정답은 하나뿐. 한 보기만 튀거나 정답만 길면 안 됨.",
       `같은 절의 다른 개념(보기 후보): ${this.neighbours(id).slice(0, 20).join(", ") || "없음"}`,
       `이미 있는 이 개념의 문제(겹치지 말 것, 같은 정답은 2개까지): ${prev.join(" / ") || "없음"}`,
-      '답은 JSON 하나만: {"문제": "...", "보기": ["...","...","...","..."] (객관식만, 아니면 []), "정답": "정답 보기 글자 그대로 또는 주관식 정답 또는 O/X", "허용": [], "핵심요소": [] (Lv.5만), "바뀐곳": "" (OX X만), "근거쪽": "근거가 된 원문 노트 이름 그대로(예: (2026-12-11) p59)"}',
+      '답은 JSON 하나만: {"문제들": [{"문제": "...", "보기": ["...","...","...","..."] (객관식만, 아니면 []), "정답": "정답 보기 글자 그대로 또는 주관식 정답 또는 O/X", "허용": [], "핵심요소": [] (Lv.5만), "바뀐곳": "" (OX X만), "근거쪽": "근거가 된 원문 노트 이름 그대로(예: (2026-12-11) p59)"}, ...]}',
       "[자료]",
       this.context(id),
     ].join("\n");
@@ -234,7 +254,7 @@ export class Study {
       if (!isObj(v)) throw new Error("문제 형식이 아니에요");
       const opts = strs(v["보기"]);
       const q: BankQuestion = {
-        ref: `앱#A-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
+        ref: `앱#A-${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`,
         concept: id,
         lv,
         q: str(v["문제"]),
@@ -257,36 +277,55 @@ export class Study {
     };
     let reason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
-      status(attempt ? "검증에서 걸려 다시 만드는 중…" : "Claude가 원문으로 문제를 만드는 중…");
-      let q: BankQuestion;
+      status(attempt ? "검증에서 걸린 문제를 다시 만드는 중…" : `Claude가 원문으로 문제 ${COUNT}개를 만드는 중…`);
+      const made: BankQuestion[] = [];
       try {
-        q = toQ(await sample.json(ask + (reason ? `\n\n[앞 문제가 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false }));
+        const v = await sample.json(ask + (reason ? `\n\n[앞 묶음이 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false });
+        const list = isObj(v) && Array.isArray(v["문제들"]) ? v["문제들"] : [];
+        for (const x of list) {
+          try {
+            made.push(toQ(x));
+          } catch {
+            // a malformed one is dropped; the rest of the batch still counts
+          }
+        }
       } catch (e) {
         reason = e instanceof Error ? e.message : "형식 오류";
         continue;
       }
-      status("만든 문제를 원문과 대조해 검증하는 중…");
+      if (!made.length) {
+        reason = "형식에 맞는 문제가 없음";
+        continue;
+      }
+      status(`만든 ${made.length}문제를 원문과 대조해 검증하는 중…`);
       const check = await sample.json(
         [
-          "너는 퀴즈 문제 검증자다. 아래 [자료]만 근거로 [문제]를 검사한다.",
-          "통과 조건: 정답이 자료와 맞음(표기 그대로) · 객관식은 정답이 하나뿐이고 다른 보기가 자료상 틀림 · 문제에 답이 드러나지 않음 · 내용을 몰라도 맞힐 수 있는 패턴(튀는 보기, 정답만 긴 보기)이 없음 · 빈칸은 핵심어 · OX X는 한 군데만 바뀌고 분명히 틀림 · Lv.5 핵심 요소가 자료의 요소.",
-          '답은 JSON 하나만: {"통과": true/false, "이유": "..."}',
-          "[문제]",
-          JSON.stringify({ 레벨: lv, 문제: q.q, 보기: q.opts, 정답: q.answer, 허용: q.allow, 핵심요소: q.keys, 바뀐곳: q.changed }),
+          "너는 퀴즈 문제 검증자다. 아래 [자료]만 근거로 [문제들]을 하나씩 검사한다.",
+          "통과 조건: 정답이 자료와 맞음(표기 그대로) · 객관식은 정답이 하나뿐이고 다른 보기가 자료상 틀림 · 문제에 답이 드러나지 않음 · 내용을 몰라도 맞힐 수 있는 패턴(튀는 보기, 정답만 긴 보기)이 없음 · 빈칸은 핵심어 · OX X는 한 군데만 바뀌고 분명히 틀림 · Lv.5 핵심 요소가 자료의 요소. 묶음 전체에서 정답이 한 패턴으로 몰리면 몰린 문제를 불통과.",
+          '답은 JSON 하나만: {"결과": [{"번호": 1, "통과": true/false, "이유": "..."}, ...]}',
+          "[문제들]",
+          JSON.stringify(made.map((q, i) => ({ 번호: i + 1, 레벨: lv, 문제: q.q, 보기: q.opts, 정답: q.answer, 허용: q.allow, 핵심요소: q.keys, 바뀐곳: q.changed }))),
           "[자료]",
           this.context(id),
         ].join("\n"),
         { modelTier: "default", cache: false },
       );
-      if (isObj(check) && check["통과"] === true) {
+      const res = isObj(check) && Array.isArray(check["결과"]) ? check["결과"].filter(isObj) : [];
+      const ok = made.filter((_, i) => res.some((r) => r["번호"] === i + 1 && r["통과"] === true));
+      const why = res.filter((r) => r["통과"] !== true).map((r) => str(r["이유"])).filter(Boolean);
+      for (const q of ok) {
         this.gen.push(q);
         if (this.db) {
           const doc = q.ref.split("#")[1];
-          await this.db.collection("gen").doc(doc).set({ ...q, made: today(), from: "앱", moved: null });
+          try {
+            await this.db.collection("gen").doc(doc).set({ ...q, made: today(), from: "앱", moved: null });
+          } catch {
+            // kept on this screen; saved next time the store answers
+          }
         }
-        return q;
       }
-      reason = isObj(check) ? str(check["이유"]) || "검증 불통과" : "검증 응답 오류";
+      if (ok.length) return ok;
+      reason = why.join(" / ") || "검증 불통과";
     }
     throw new Error("검증을 통과한 문제를 만들지 못했어요" + (reason ? `: ${reason}` : ""));
   }
@@ -387,14 +426,21 @@ export class Study {
     let q = this.pick(id, lv);
     if (!q) {
       try {
-        q = await this.make(id, lv, (t) => msg.setText(t));
+        await this.makeBatch(id, lv, (t) => msg.setText(t));
+        q = this.pick(id, lv);
       } catch (e) {
         msg.setText((e instanceof Error ? e.message : String(e)) + " · 채팅에서 「퀴즈 " + label + "」로 풀 수 있어요");
+        return;
+      }
+      if (!q) {
+        msg.setText("낼 문제가 없어요 · 채팅에서 「퀴즈 " + label + "」로 풀 수 있어요");
         return;
       }
     }
     msg.remove();
     const cur = q;
+    // Prefetch (6.1, 5.5): when this is the 3rd of a batch (2 or fewer left), make the next batch in the background.
+    if (this.unseen(id, lv, cur) <= 2 && this.sample) void this.makeBatch(id, lv).catch(() => undefined);
     box.createEl("p", { cls: "qq", text: `${ox ? "OX" : `Lv.${lv} ${LEVELS[lv as number]}`}${cur.ref.startsWith("앱#") ? " · 앱에서 만든 문제" : ""}` });
     box.createDiv({ cls: "qd", text: cur.q.replace(/<br>/g, "\n") });
     const finish = async (answer: string, shown: string) => {
@@ -411,11 +457,12 @@ export class Study {
       const after = this.quizOf(id);
       if (!ox && after && st && after.lv !== st.lv) fb.createDiv({ cls: "lvup", text: `Lv.${st.lv} → Lv.${after.lv}` });
       const row = fb.createDiv({ cls: "qact" });
-      row.createEl("button", { text: "다음 문제" }).addEventListener("click", () => {
+      row.createEl("button", { cls: "next", text: "다음 문제 ›" }).addEventListener("click", () => {
         el.empty();
         void this.renderQuiz(id, label, el, ctx, ox);
       });
-      row.createEl("button", { text: "개념 카드로" }).addEventListener("click", () => ctx.back());
+      row.createEl("button", { text: "그만 풀기" }).addEventListener("click", () => ctx.back());
+      fb.createDiv({ cls: "s", text: "그만 풀어도 푼 기록은 저장돼요. 「그만 풀기」를 누르면 이 개념의 설명으로 돌아가요." });
     };
     if (cur.lv === 1 || cur.lv === 3 || cur.lv === "OX") {
       const list = box.createDiv({ cls: "opts" });

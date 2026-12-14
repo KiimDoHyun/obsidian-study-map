@@ -34,8 +34,8 @@ type NewNode =
 interface Adj { o: string; k: string; dir: "in" | "out" }
 interface Facet { label: string; text: string; sub: string[]; point?: boolean }
 type Hit =
-  | { shape: "circle"; x: number; y: number; r: number; o: MNode; reveal: boolean }
-  | { shape: "rect"; x: number; y: number; w: number; h: number; o: MNode; reveal: boolean };
+  | { shape: "circle"; x: number; y: number; r: number; o: MNode }
+  | { shape: "rect"; x: number; y: number; w: number; h: number; o: MNode };
 type View = "main" | "src" | "q" | "note" | "rev" | "wrong" | "study";
 interface PillOpts { bg?: string; fg?: string; bd?: string | null; w?: number; align?: "left" | "right" | "center"; dash?: boolean; pad?: number }
 
@@ -71,9 +71,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const upBtn = row1.createEl("button", { text: "‹", attr: { id: "up", "aria-label": "한 단계 위로" } });
   const bc = row1.createEl("nav", { attr: { id: "bc", "aria-label": "지나온 단계" } });
   const homeBtn = row1.createEl("button", { text: "전체", attr: { id: "home", "aria-label": "전체 보기" } });
-  const row2 = top.createDiv({ cls: "row" });
-  const hideBtn = row2.createEl("button", { cls: "tg", text: "이름 가리기", attr: { id: "hide", "aria-pressed": "false" } });
-  // Study progress and the accuracy filter get their own labelled rows, apart from the name-hiding toggle.
+  // Study progress and the accuracy filter, each on its own labelled row.
   const row3 = top.createDiv({ cls: "row", attr: { id: "learn" } });
   row3.createSpan({ cls: "rlab", text: "학습 진행" });
   const prog = row3.createDiv({ attr: { id: "prog" } });
@@ -313,8 +311,6 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const ROOT = node({ key: "root", kind: "root", label: ROOTNAME, kids: SK.map(mkBranch) });
   layout(ROOT);
   let focus: MNode = ROOT;
-  let hideOn = (hooks.load ? hooks.load("map.hide") : null) === "1";
-  const revealed = new Set<string>();
   let HOOD = new Set<MNode>();
   let popView: View = "main";
   let W = 0;
@@ -389,11 +385,6 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   }
   const nodeR = (o: MNode) =>
     o.kind === "root" ? 11 : o.kind === "branch" ? 9 : o.kind === "sec" ? 6 : o.kind === "need" ? 5 : 5 + (o.n.exam ? 1.5 : 0) + (o.kids.length ? 1 : 0);
-  const isAnc = (a: MNode, b: MNode) => {
-    for (let x = b.up; x; x = x.up) if (x === a) return true;
-    return false;
-  };
-  const isConcealed = (o: MNode) => hideOn && focus !== o && HOOD.has(o) && !revealed.has(o.key) && o !== ROOT && !isAnc(o, focus);
   const exam = (o: MNode) => o.kind === "concept" && !!o.n.exam;
 
   function draw() {
@@ -466,7 +457,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
         cx.stroke();
       }
       cx.globalAlpha = 1;
-      hits.push({ shape: "circle", x, y, r: Math.max(16, r + 8), o, reveal: false });
+      hits.push({ shape: "circle", x, y, r: Math.max(16, r + 8), o });
     }
     /* names: only branches on the whole view; once focused, only connected nodes */
     for (const o of ALLN) {
@@ -482,14 +473,9 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       const al = right ? "left" : "right";
       const t = o.kind === "branch" && tagged(o) ? o.b.q : nameOf(o);
       let lx2 = lx;
-      if (o.kind === "branch" && tagged(o) && !isConcealed(o)) {
+      if (o.kind === "branch" && tagged(o)) {
         const tb = pill(lx, y, o.b.no === "곁" ? "곁가지" : o.b.no, 12, { bg: K.pale, fg: K.sub, bd: null, w: 600, align: al, pad: 5 });
         lx2 = right ? lx + tb.w + 5 : lx - tb.w - 5;
-      }
-      if (isConcealed(o)) {
-        const b = pill(lx, y, "  ?  ", fs, { bg: K.hi, bd: K.gold, align: al });
-        hits.push({ shape: "rect", ...b, o, reveal: true });
-        continue;
       }
       if (o === ROOT) {
         pill(x, y, t, 17, { bg: K.ink, fg: K.bg, bd: null, align: "center", pad: 10 });
@@ -572,8 +558,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       placed.push([px, py]);
       cnt++;
       const nm = nameOf(t);
-      const hid = isConcealed(t);
-      const lab = hid ? sym + " · ?" : sym + " · " + (nm.length > 12 ? nm.slice(0, 11) + "…" : nm);
+      const lab = sym + " · " + (nm.length > 12 ? nm.slice(0, 11) + "…" : nm);
       const b = pill(px, py, lab, 12.5, {
         bg: sym === "관련" ? K.pale : K.bg,
         fg: K.slate,
@@ -581,7 +566,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
         align: px > W / 2 ? "right" : px < W / 2 - 5 ? "left" : "center",
         dash: sym === "관련",
       });
-      hits.push({ shape: "rect", ...b, o: t, reveal: hid });
+      hits.push({ shape: "rect", ...b, o: t });
     }
   }
 
@@ -651,7 +636,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     ph.createEl("button", { cls: "x", text: "✕", attr: { "aria-label": "카드 닫기" } }).addEventListener("click", closeCard);
     if (HK || pages || qs || hooks.study) {
       const pf = ph.createDiv({ cls: "pf" });
-      if (sub) viewButton(pf, "main", "개념 카드");
+      if (sub) viewButton(pf, "main", "개념 설명");
       if (hooks.study) viewButton(pf, "study", "공부하기");
       if (HK) viewButton(pf, "note", "노트");
       if (pages) viewButton(pf, "src", `원문 ${pages}`);
@@ -771,13 +756,13 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     if (fs.length) {
       const sec = pop.createDiv({ cls: "sec" });
       const sh = sec.createEl("p", { cls: "sh" });
-      sh.createSpan({ text: "세부 항목" + (hideOn ? " · 떠올린 뒤 펼쳐 보기" : "") });
+      sh.createSpan({ text: "세부 항목" });
       const all = sh.createEl("button", { cls: "all" });
       const ds: HTMLDetailsElement[] = [];
       for (const f of fs) {
         const cls = [/위반|예외|주의/.test(f.label) ? "warn" : "", f.point ? "pt" : ""].filter(Boolean);
         const d = sec.createEl("details", { cls });
-        d.open = !hideOn;
+        d.open = true;
         d.createEl("summary", { text: f.label });
         const body = d.createDiv();
         if (f.text) body.createEl("p", { text: f.text });
@@ -803,18 +788,9 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       sec.createEl("p", { text: `${k} 개념` });
       const row = sec.createDiv({ cls: "cn" });
       for (const [t] of g) {
-        const hid = isConcealed(t);
-        const cls = [k === "상위" ? "up" : k === "관련" ? "rel" : "", hid ? "q" : ""].filter(Boolean);
-        const b = row.createEl("button", { cls, text: hid ? "?" : nameOf(t), attr: { "data-k": t.key } });
-        b.addEventListener("click", () => {
-          if (isConcealed(t)) {
-            revealed.add(t.key);
-            popRender();
-            redraw();
-            return;
-          }
-          fly(t);
-        });
+        const cls = k === "상위" ? "up" : k === "관련" ? "rel" : "";
+        const b = row.createEl("button", { cls, text: nameOf(t), attr: { "data-k": t.key } });
+        b.addEventListener("click", () => fly(t));
       }
     }
   }
@@ -883,11 +859,6 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     const rect = [...hits].reverse().find((h) => h.shape === "rect" && px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h);
     const h = rect ?? best;
     if (!h) return;
-    if (h.reveal || isConcealed(h.o)) {
-      revealed.add(h.o.key);
-      redraw();
-      return;
-    }
     if (h.o === focus && focus.kind === "concept") {
       popRender();
       hint();
@@ -964,15 +935,6 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     if (focus.up) fly(focus.up);
   });
   homeBtn.addEventListener("click", () => fly(ROOT));
-  hideBtn.addEventListener("click", () => {
-    hideOn = !hideOn;
-    revealed.clear();
-    hideBtn.setAttribute("aria-pressed", String(hideOn));
-    if (hooks.save) hooks.save("map.hide", hideOn ? "1" : "0");
-    hint();
-    popRender();
-    redraw();
-  });
 
   /* ---------- size · theme ---------- */
   function size() {
@@ -998,7 +960,6 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   /* ---------- start ---------- */
   size();
   readColors();
-  hideBtn.setAttribute("aria-pressed", String(hideOn));
   HOOD = hood(ROOT);
   jump(viewFor(ROOT));
   crumbs();
@@ -1015,7 +976,6 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       card: !pop.hidden,
       cardView: popView,
       crumbs: Array.from(bc.querySelectorAll("button")).map((b) => b.textContent || ""),
-      hide: hideOn,
       filter: filt,
       k: T.k,
     }),
