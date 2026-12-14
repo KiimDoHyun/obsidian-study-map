@@ -70,7 +70,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const row1 = top.createDiv({ cls: "row" });
   const upBtn = row1.createEl("button", { text: "‹", attr: { id: "up", "aria-label": "한 단계 위로" } });
   const bc = row1.createEl("nav", { attr: { id: "bc", "aria-label": "지나온 단계" } });
-  const homeBtn = row1.createEl("button", { text: "전체", attr: { id: "home", "aria-label": "전체 보기" } });
+  const homeBtn = row1.createEl("button", { text: "전체 지도", attr: { id: "home", "aria-label": "처음의 전체 지도로" } });
   // Study progress and the accuracy filter, each on its own labelled row.
   const row3 = top.createDiv({ cls: "row", attr: { id: "learn" } });
   row3.createSpan({ cls: "rlab", text: "학습 진행" });

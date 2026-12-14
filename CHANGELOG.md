@@ -2,6 +2,12 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.9
+
+- Accuracy filter chips are 30px tall (40px press area) and line up with their "정답률" label.
+- The home button reads "전체 지도" (back to the whole map, not a filter reset); it and "‹" are 32px tall with a 40px press area.
+- Web app: "저장" button with a save icon; the last save time sits under the buttons.
+
 ## 0.3.8
 
 - Web app: smaller "볼트에 저장" button and a "↻ 새로고침" button beside it.

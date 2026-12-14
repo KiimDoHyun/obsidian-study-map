@@ -10,10 +10,11 @@
 .sm-root #top{flex:none;border-bottom:1px solid var(--ink);background:var(--bg);z-index:3}
 .sm-root .row{display:flex;align-items:center;gap:8px;padding:8px 10px}
 .sm-root .row+.row{padding-top:0}
-.sm-root #up,.sm-root #home{height:44px;border:1px solid var(--rule);border-radius:10px;flex:none;font-size:13px;color:var(--sub);padding:0 10px}
-.sm-root #up{width:44px;font-size:22px;color:var(--ink);padding:0;display:grid;place-items:center}
+.sm-root #up,.sm-root #home{position:relative;height:32px;border:1px solid var(--rule);border-radius:8px;flex:none;font-size:13px;color:var(--sub);padding:0 9px;white-space:nowrap}
+.sm-root #up{width:36px;font-size:20px;color:var(--ink);padding:0;display:grid;place-items:center}
+.sm-root #up::after,.sm-root #home::after{content:"";position:absolute;top:-4px;bottom:-4px;left:0;right:0}
 .sm-root #up:disabled{opacity:.35}
-.sm-root #bc{flex:1;display:flex;gap:2px;align-items:center;overflow-x:auto;white-space:nowrap;padding:2px 0 24px;margin-bottom:-22px;scrollbar-width:none}
+.sm-root #bc{flex:1;display:flex;gap:2px;align-items:center;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 .sm-root #bc::-webkit-scrollbar{display:none}
 .sm-root #top .row:first-child{overflow:hidden}
 .sm-root #bc button{flex:none;min-height:40px;padding:0 4px;border:0;border-radius:6px;background:none;box-shadow:none;font-size:14px;color:var(--slate);max-width:60vw;overflow:hidden;text-overflow:ellipsis}
@@ -108,11 +109,12 @@
 .sm-root .pbar{flex:1;max-width:220px;height:8px;border-radius:999px;background:var(--pale);overflow:hidden}
 .sm-root .pfill{height:100%;background:var(--ok)}
 .sm-root .ptxt{font-size:13px;color:var(--sub);white-space:nowrap}
-.sm-root .rlab{flex:none;width:56px;font-size:12px;font-weight:600;color:var(--sub)}
+.sm-root .rlab{flex:none;width:56px;font-size:12px;font-weight:600;color:var(--sub);line-height:30px}
 .sm-root #chips{flex-wrap:nowrap}
-.sm-root .chiplist{flex:1;display:flex;gap:6px;overflow-x:auto;padding-bottom:24px;margin-bottom:-22px}
+.sm-root .chiplist{flex:1;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:5px 0;margin:-5px 0;scrollbar-width:none}
+.sm-root .chiplist::-webkit-scrollbar{display:none}
 .sm-root #top .row#chips{overflow:hidden}
-.sm-root .chip{flex:none;min-height:40px;border:1px solid var(--rule);border-radius:999px;padding:0 10px;font-size:13px;color:var(--sub);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.sm-root .chip{position:relative;flex:none;min-height:30px;border:1px solid var(--rule);border-radius:999px;padding:0 10px;font-size:13px;color:var(--sub);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .sm-root .chip[aria-pressed=true]{border-color:var(--ink);color:var(--ink);font-weight:600}
 .sm-root .chip i{display:inline-block;width:10px;height:10px;border-radius:50%}
 .sm-root .b-top{background:var(--ok)}
@@ -164,12 +166,15 @@
 /* Web app: save to vault */
 .sm-root #learn{flex-wrap:wrap;row-gap:6px;min-height:40px}
 .sm-root #tools{flex:1 1 auto;display:flex;justify-content:flex-end}
-.sm-root .sync{display:flex;align-items:center;gap:6px;min-width:0}
-.sm-root .savebtn,.sm-root .rldbtn{flex:none;min-height:34px;border:1px solid var(--rule);border-radius:8px;background:none;padding:0 8px;font-size:12px;font-weight:600;color:var(--slate)}
+.sm-root .sync{display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:0}
+.sm-root .syncbtns{display:flex;align-items:center;gap:6px}
+.sm-root .savebtn,.sm-root .rldbtn{position:relative;flex:none;min-height:30px;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--rule);border-radius:8px;background:none;padding:0 9px;font-size:13px;font-weight:600;color:var(--slate)}
 .sm-root .rldbtn{color:var(--sub);font-weight:400}
 .sm-root .savebtn:disabled{opacity:.5}
-@media(max-width:820px){.sm-root .savebtn,.sm-root .rldbtn{min-height:40px}}
+/* Small to look at, but the place you can press reaches 5px above and below (40px in all). */
+.sm-root .savebtn::after,.sm-root .rldbtn::after,.sm-root .chip::after{content:"";position:absolute;top:-5px;bottom:-5px;left:0;right:0}
 .sm-root .syncinfo{font-size:12px;color:var(--sub);max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sm-root .syncinfo:empty{display:none}
 .sm-root .syncinfo.run{color:var(--slate)}
 .sm-root .syncinfo.ok{color:var(--ok)}
 .sm-root .syncinfo.bad{color:var(--warn)}

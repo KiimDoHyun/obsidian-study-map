@@ -24,22 +24,45 @@ const hhmm = (iso: string) => {
   return isNaN(d.getTime()) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
+/** A small "save" icon: a sheet with a folded corner and a down arrow, drawn in the text colour. */
+function saveIcon(doc: Document): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = doc.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of ["M4 1.5h5.5L13 5v9.5H4z", "M9.5 1.5V5H13", "M8.5 7.5v5M6.5 10.5l2 2 2-2"]) {
+    const p = doc.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "1.4");
+    p.setAttribute("stroke-linejoin", "round");
+    p.setAttribute("stroke-linecap", "round");
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
 export function mountSync(
   el: HTMLElement,
   opts: { trigger: string; pending: () => number; db: Promise<StatusDb | null>; mcp: Promise<Mcp | null> },
 ) {
   el.addClass("sync");
-  const btn = el.createEl("button", { cls: "savebtn", text: "볼트에 저장" });
-  const info = el.createSpan({ cls: "syncinfo" });
+  // Buttons on one line, the last save time on the line under them.
+  const btns = el.createDiv({ cls: "syncbtns" });
+  const btn = btns.createEl("button", { cls: "savebtn", attr: { "aria-label": "볼트에 저장" } });
+  btn.appendChild(saveIcon(el.doc));
+  const label = btn.createSpan({ text: "저장" });
   // Reload the whole page: the map, the question bank and the save state come back fresh.
-  el.createEl("button", { cls: "rldbtn", text: "↻ 새로고침", attr: { "aria-label": "새로고침" } }).addEventListener("click", () =>
-    el.win.location.reload(),
-  );
+  btns.createEl("button", { cls: "rldbtn", text: "↻ 새로고침" }).addEventListener("click", () => el.win.location.reload());
+  const info = el.createDiv({ cls: "syncinfo" });
   let state = "";
   let firedAt = 0;
   const show = () => {
     const n = opts.pending();
-    btn.setText(n ? `볼트에 저장 ${n}` : "볼트에 저장");
+    label.setText(n ? `저장 ${n}` : "저장");
     btn.disabled = state === "running" || state === "firing";
   };
   const setInfo = (t: string, cls = "") => {
@@ -62,7 +85,7 @@ export function mountSync(
         if (firedAt && new Date(at).getTime() < firedAt - 60000) return; // an older run than the one just started
         state = st;
         if (st === "running") setInfo(`저장 중 · ${step}`, "run");
-        else if (st === "done") setInfo(`저장됨 ${hhmm(at)} · 새로고침하면 최신`, "ok");
+        else if (st === "done") setInfo(`저장됨 ${hhmm(at)}`, "ok");
         else if (st === "nothing") setInfo(`옮길 기록 없음 ${hhmm(at)}`);
         else if (st === "failed") setInfo(`저장 실패: ${msg || "이유 모름"}`, "bad");
         show();
@@ -119,7 +142,7 @@ export function mountSync(
           const fin = run && typeof run.finished_at === "string" ? run.finished_at : "";
           if (fin && new Date(fin).getTime() > firedAt && state === "running") {
             state = st === "SUCCEEDED" ? "done" : "failed";
-            setInfo(st === "SUCCEEDED" ? `저장 끝 ${hhmm(fin)} · 새로고침하면 최신` : `저장 실패 (${st || "알 수 없음"})`, st === "SUCCEEDED" ? "ok" : "bad");
+            setInfo(st === "SUCCEEDED" ? `저장됨 ${hhmm(fin)}` : `저장 실패 (${st || "알 수 없음"})`, st === "SUCCEEDED" ? "ok" : "bad");
             show();
             return;
           }
