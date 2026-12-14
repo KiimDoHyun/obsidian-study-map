@@ -1,7 +1,7 @@
 {
   "id": "study-map",
   "name": "Study Map",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "minAppVersion": "1.13.0",
   "description": "Show a fixed radial map of your study notes and preview linked notes inside the concept card.",
   "author": "KiimDoHyun",

@@ -462,7 +462,7 @@ export class Study {
         void this.renderQuiz(id, label, el, ctx, ox);
       });
       row.createEl("button", { text: "그만 풀기" }).addEventListener("click", () => ctx.back());
-      fb.createDiv({ cls: "s", text: "그만 풀어도 푼 기록은 저장돼요. 「그만 풀기」를 누르면 이 개념의 설명으로 돌아가요." });
+      fb.createDiv({ cls: "s", text: "그만 풀어도 푼 기록은 저장돼요. 「그만 풀기」를 누르면 「개념 설명」 카드로 돌아가요." });
     };
     if (cur.lv === 1 || cur.lv === 3 || cur.lv === "OX") {
       const list = box.createDiv({ cls: "opts" });

@@ -598,7 +598,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     ...o.kids.map((k): [MNode, string] => [k, "하위"]),
     ...relOf(o).map((k): [MNode, string] => [k, "관련"]),
   ];
-  const LABEL: Record<View, string> = { main: "개념", src: "원문", q: "문제", note: "노트", rev: "복습", wrong: "오답", study: "공부하기" };
+  const LABEL: Record<View, string> = { main: "개념 설명", src: "원문", q: "문제", note: "노트", rev: "복습", wrong: "오답", study: "공부하기" };
 
   function closeCard() {
     pop.hidden = true;
@@ -628,15 +628,15 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
 
     /* head (stays on top): back · place · name · exam · close · view buttons */
     const ph = pop.createDiv({ cls: "ph" });
-    if (sub) ph.createEl("button", { cls: "bk", text: "‹ 돌아가기" }).addEventListener("click", () => popRender("main"));
+    // The card's first view is named "개념 설명" in its kicker, and every way back says the same name.
+    if (sub) ph.createEl("button", { cls: "bk", text: "‹ 개념 설명" }).addEventListener("click", () => popRender("main"));
     const hd = ph.createDiv();
-    hd.createDiv({ cls: "k", text: `${sub ? LABEL[popView] : "개념"} · ${short(parts[1] || "")} › ${short(parts[2] || "")} · ${n.page || ""}` });
+    hd.createDiv({ cls: "k", text: `${LABEL[popView]} · ${short(parts[1] || "")} › ${short(parts[2] || "")} · ${n.page || ""}` });
     hd.createEl("h2", { text: nameOf(o) });
     if (n.exam && !sub) ph.createSpan({ cls: "ex", text: `기출 ${n.exam}회` });
     ph.createEl("button", { cls: "x", text: "✕", attr: { "aria-label": "카드 닫기" } }).addEventListener("click", closeCard);
     if (HK || pages || qs || hooks.study) {
       const pf = ph.createDiv({ cls: "pf" });
-      if (sub) viewButton(pf, "main", "개념 설명");
       if (hooks.study) viewButton(pf, "study", "공부하기");
       if (HK) viewButton(pf, "note", "노트");
       if (pages) viewButton(pf, "src", `원문 ${pages}`);

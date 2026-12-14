@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.5
+
+- The concept card's first view is labelled "개념 설명" in its header, and the way back from other views says "‹ 개념 설명".
+
 ## 0.3.4
 
 - The card's way back from a sub view is labelled "개념 설명" (the concept's own summary), and the web app's practice questions are made five at a time with the next five made ahead.
