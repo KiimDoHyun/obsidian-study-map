@@ -109,7 +109,10 @@
 .sm-root .pbar{flex:1;max-width:220px;height:8px;border-radius:999px;background:var(--pale);overflow:hidden}
 .sm-root .pfill{height:100%;background:var(--ok)}
 .sm-root .ptxt{font-size:13px;color:var(--sub);white-space:nowrap}
-.sm-root #chips{overflow-x:auto;flex-wrap:nowrap}
+.sm-root .rlab{flex:none;width:56px;font-size:12px;font-weight:600;color:var(--sub)}
+.sm-root #chips{flex-wrap:nowrap}
+.sm-root .chiplist{flex:1;display:flex;gap:6px;overflow-x:auto;padding-bottom:24px;margin-bottom:-22px}
+.sm-root #top .row#chips{overflow:hidden}
 .sm-root .chip{flex:none;min-height:40px;border:1px solid var(--rule);border-radius:999px;padding:0 10px;font-size:13px;color:var(--sub);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .sm-root .chip[aria-pressed=true]{border-color:var(--ink);color:var(--ink);font-weight:600}
 .sm-root .chip i{display:inline-block;width:10px;height:10px;border-radius:50%}
@@ -160,7 +163,7 @@
 .sm-root .chat .me{justify-self:end;max-width:85%;background:var(--pale);border-radius:10px;padding:6px 10px;white-space:pre-wrap}
 .sm-root .chat .ai{max-width:95%;border:1px solid var(--rule);border-radius:10px;padding:6px 10px;white-space:pre-wrap;font-size:15px;line-height:1.55}
 /* Web app: save to vault */
-.sm-root #top .row:has(#tools){flex-wrap:wrap;row-gap:6px}
+.sm-root #learn{flex-wrap:wrap;row-gap:6px;min-height:40px}
 .sm-root #tools{flex:1 1 auto;display:flex;justify-content:flex-end}
 .sm-root .sync{display:flex;align-items:center;gap:6px;min-width:0}
 .sm-root .savebtn{flex:none;min-height:40px;border:1px solid var(--slate);border-radius:999px;padding:0 12px;font-size:13px;font-weight:600;color:var(--slate)}

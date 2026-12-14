@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.2
+
+- Study progress and the accuracy filter now sit on their own labelled rows ("학습 진행", "정답률"), apart from the name-hiding toggle.
+
 ## 0.3.1
 
 - The map takes an optional header toolbar from its host (the web build uses it for "save to vault" and its progress). No visible change in the Obsidian plugin.

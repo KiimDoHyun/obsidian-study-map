@@ -73,9 +73,14 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const homeBtn = row1.createEl("button", { text: "전체", attr: { id: "home", "aria-label": "전체 보기" } });
   const row2 = top.createDiv({ cls: "row" });
   const hideBtn = row2.createEl("button", { cls: "tg", text: "이름 가리기", attr: { id: "hide", "aria-pressed": "false" } });
-  const prog = row2.createDiv({ attr: { id: "prog" } });
-  if (hooks.toolbar) hooks.toolbar(row2.createDiv({ attr: { id: "tools" } }));
-  const chips = top.createDiv({ cls: "row", attr: { id: "chips", role: "group", "aria-label": "정답률로 거르기" } });
+  // Study progress and the accuracy filter get their own labelled rows, apart from the name-hiding toggle.
+  const row3 = top.createDiv({ cls: "row", attr: { id: "learn" } });
+  row3.createSpan({ cls: "rlab", text: "학습 진행" });
+  const prog = row3.createDiv({ attr: { id: "prog" } });
+  if (hooks.toolbar) hooks.toolbar(row3.createDiv({ attr: { id: "tools" } }));
+  const chipRow = top.createDiv({ cls: "row", attr: { id: "chips" } });
+  chipRow.createSpan({ cls: "rlab", text: "정답률" });
+  const chips = chipRow.createDiv({ cls: "chiplist", attr: { role: "group", "aria-label": "정답률로 거르기" } });
   const stage = root.createDiv({ attr: { id: "stage" } });
   const cv = stage.createEl("canvas", { attr: { id: "cv", "aria-label": "보험계약 개념 연결 그래프. 개념을 누르면 확대되고 이어진 개념이 강조됨" } });
   const hintEl = stage.createDiv({ attr: { id: "hint" } });
@@ -918,13 +923,14 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     prog.empty();
     const bar = prog.createDiv({ cls: "pbar" });
     bar.createDiv({ cls: "pfill" }).setCssStyles({ width: pct + "%" });
-    prog.createSpan({ cls: "ptxt", text: `진행 ${pct}%` + (accs.length ? ` · 평균 정답률 ${Math.round(accs.reduce((a, v) => a + v, 0) / accs.length)}%` : "") });
+    prog.createSpan({ cls: "ptxt", text: `${pct}%` + (accs.length ? ` · 평균 정답률 ${Math.round(accs.reduce((a, v) => a + v, 0) / accs.length)}%` : "") });
     chips.empty();
     for (const b of BANDS) {
       const n = cs.filter((x) => bandOf(qz(x).acc) === b.k).length;
       const btn = chips.createEl("button", { cls: "chip", attr: { "aria-pressed": String(filt === b.k), "data-band": b.k } });
       btn.createEl("i", { cls: "b-" + b.k });
       btn.appendText(`${b.label} ${n}`);
+      btn.setAttribute("aria-label", `정답률 ${b.label} 개념 ${n}개만 보기`);
       btn.addEventListener("click", () => {
         filt = filt === b.k ? null : b.k;
         progress();
