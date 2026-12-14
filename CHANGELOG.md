@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.2.1
+
+- The concept card also shows true/false (OX) quiz results, which are counted apart from the levels.
+
 ## 0.2.0
 
 - Shows quiz results from the data file: concept nodes are colored by recent accuracy, a progress bar shows how far the current branch is, and five buttons filter concepts by accuracy (30% or less, 31–49%, 50–79%, 80% or more, not tried yet).

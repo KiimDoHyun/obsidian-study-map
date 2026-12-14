@@ -34,6 +34,8 @@ export interface QuizResult {
   /** Number of wrong or partly wrong answers in the log. */
   wrong: number;
   gichul: { n: number; ok: number };
+  /** True/false questions, counted apart from the levels. */
+  ox?: { n: number; ok: number };
 }
 
 export interface GraphEdge { s: string; t: string; k: string }

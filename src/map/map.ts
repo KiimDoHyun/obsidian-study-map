@@ -738,6 +738,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
         for (const t of q.recent) rec.createSpan({ cls: t.s >= 100 ? "mok" : t.s > 0 ? "mhalf" : "mno", text: t.s >= 100 ? "○" : t.s > 0 ? "△" : "✕" });
       }
       if (q.gichul.n) line.createSpan({ cls: "cloc", text: `기출 퀴즈 ${q.gichul.ok}/${q.gichul.n}` });
+      if (q.ox && q.ox.n) line.createSpan({ cls: "cloc", text: `OX ${q.ox.ok}/${q.ox.n}` });
     }
     const st = pop.createDiv({ cls: "st" });
     const stat = (v: number, label: string, cls = "") => {
