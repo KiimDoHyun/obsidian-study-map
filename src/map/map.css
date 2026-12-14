@@ -26,7 +26,9 @@
 .sm-root #pop .ph{position:sticky;top:0;z-index:2;background:var(--bg);border-radius:14px 14px 0 0;padding:14px 16px 12px;border-bottom:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
 .sm-root #pop .ph>div:first-of-type{flex:1 1 0}
 .sm-root #pop .ph h2{font-size:20px}
-.sm-root #pop .ph .k{font-size:12px;color:var(--sub);margin-top:2px}
+.sm-root #pop .ph .k{font-size:12px;color:var(--sub);margin-top:4px}
+.sm-root #pop .ph h2 .vk{color:var(--slate)}
+.sm-root #pop .ph h2 .vs{color:var(--sub);font-weight:400}
 .sm-root #pop .ph .x{flex:none;width:40px;height:40px;display:grid;place-items:center;text-align:center;line-height:1;padding:0;border:1px solid var(--rule);border-radius:10px;font-size:16px;color:var(--sub);margin:-4px -6px 0 0}
 .sm-root #pop .ph .ex+.x{margin-left:0}
 .sm-root #pop .ph>div+.x{margin-left:auto}

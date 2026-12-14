@@ -628,11 +628,15 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
 
     /* head (stays on top): back · place · name · exam · close · view buttons */
     const ph = pop.createDiv({ cls: "ph" });
-    // The card's first view is named "개념 설명" in its kicker, and every way back says the same name.
+    // The card's first view is named "개념 설명" in its title line, and every way back says the same name.
     if (sub) ph.createEl("button", { cls: "bk", text: "‹ 개념 설명" }).addEventListener("click", () => popRender("main"));
     const hd = ph.createDiv();
-    hd.createDiv({ cls: "k", text: `${LABEL[popView]} · ${short(parts[1] || "")} › ${short(parts[2] || "")} · ${n.page || ""}` });
-    hd.createEl("h2", { text: nameOf(o) });
+    // Title line names the view and the concept ("개념 설명 - 1 보험과 리스크 관리"); the place sits under it, small.
+    const h2 = hd.createEl("h2");
+    h2.createSpan({ cls: "vk", text: LABEL[popView] });
+    h2.createSpan({ cls: "vs", text: " - " });
+    h2.createSpan({ text: nameOf(o) });
+    hd.createDiv({ cls: "k", text: `${short(parts[1] || "")} › ${short(parts[2] || "")} · ${n.page || ""}` });
     if (n.exam && !sub) ph.createSpan({ cls: "ex", text: `기출 ${n.exam}회` });
     ph.createEl("button", { cls: "x", text: "✕", attr: { "aria-label": "카드 닫기" } }).addEventListener("click", closeCard);
     if (HK || pages || qs || hooks.study) {
