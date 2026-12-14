@@ -12,12 +12,12 @@ import SKELETON from "./map.skeleton.html";
 const VIEW = "study-map";
 
 interface Settings {
-  dataPath: string;   // 데이터가 들어 있는 한 파일짜리 페이지
+  dataPath: string;   // 지도 데이터 JSON (볼트가 build_graph.py로 만듦)
   wrongPath: string;  // 퀴즈 오답노트
   openIn: "tab" | "split";
 }
 const DEFAULTS: Settings = {
-  dataPath: "도구/그래프/공부 그래프.html",
+  dataPath: "도구/그래프/지도 데이터.json",
   wrongPath: "퀴즈/오답노트.md",
   openIn: "tab",
 };
@@ -52,14 +52,21 @@ export default class StudyMapPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) (leaf.view as StudyMapView).mount();
   }
 
-  /** 볼트의 「공부 그래프.html」 안에 든 데이터(<script id="graph-data">)를 읽는다. */
+  /** 지도 데이터를 읽는다: 기본은 JSON 파일 하나. (예전 방식: 데이터가 든 .html도 읽을 수 있음) */
   async readData(): Promise<any> {
-    const f = this.app.vault.getAbstractFileByPath(normalizePath(this.settings.dataPath));
-    if (!(f instanceof TFile)) throw new Error(`데이터 파일이 없어요: ${this.settings.dataPath}`);
-    const html = await this.app.vault.cachedRead(f);
-    const m = html.match(/<script type="application\/json" id="graph-data">([\s\S]*?)<\/script>/);
-    if (!m) throw new Error("데이터 파일 안에 그래프 데이터가 없어요. 볼트에서 「그래프 갱신」을 다시 해 주세요.");
-    return JSON.parse(m[1].replace(/<\\\//g, "</"));
+    const path = normalizePath(this.settings.dataPath);
+    const f = this.app.vault.getAbstractFileByPath(path);
+    if (!(f instanceof TFile)) throw new Error(`지도 데이터 파일이 없어요: ${this.settings.dataPath}\n볼트에서 build_graph.py(「그래프 갱신」)로 만들고 Pull해 주세요.`);
+    const text = await this.app.vault.cachedRead(f);
+    let data: any;
+    if (f.extension === "json") data = JSON.parse(text);
+    else {
+      const m = text.match(/<script type="application\/json" id="graph-data">([\s\S]*?)<\/script>/);
+      if (!m) throw new Error("이 파일 안에 지도 데이터가 없어요. 설정에서 「지도 데이터 파일」을 확인해 주세요.");
+      data = JSON.parse(m[1].replace(/<\\\//g, "</"));
+    }
+    for (const k of ["nodes", "edges", "toc", "skeleton"]) if (!data[k]) throw new Error(`지도 데이터에 「${k}」가 없어요. 볼트의 build_graph.py가 최신인지 확인해 주세요.`);
+    return data;
   }
 
   /** 파일 이름(노드 id)으로 볼트 노트 찾기 */
@@ -168,7 +175,7 @@ class StudyMapSettings extends PluginSettingTab {
   display() {
     const { containerEl: c } = this;
     c.empty();
-    new Setting(c).setName("그래프 데이터 파일").setDesc("데이터가 들어 있는 한 파일짜리 지도 페이지(볼트 안 경로)")
+    new Setting(c).setName("지도 데이터 파일").setDesc("볼트가 만드는 지도 데이터 JSON(볼트 안 경로). 이 파일만 있으면 지도가 그려져요.")
       .addText((t) => t.setValue(this.plugin.settings.dataPath).onChange(async (v) => { this.plugin.settings.dataPath = v; await this.plugin.saveSettings(); }));
     new Setting(c).setName("오답노트").setDesc("카드의 「오답」에서 읽을 노트")
       .addText((t) => t.setValue(this.plugin.settings.wrongPath).onChange(async (v) => { this.plugin.settings.wrongPath = v; await this.plugin.saveSettings(); }));
