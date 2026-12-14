@@ -1,4 +1,4 @@
-// The web app's study view (concept card → 공부하기): practice questions with grading by Claude, and "ask Claude".
+// The web app's study view (concept card → 문제 풀기): practice questions with grading by Claude, and "ask Claude".
 // Rules: the vault's 도구/퀴즈/기준.md (2 difficulty · rounds, 3 question bank, 3.1 no guessing patterns, 6 web app).
 import type { GraphNode, MapData, QuizResult, StudyContext } from "../map/types";
 import { countTries, type LevelTry, type QuizSpec } from "./levels";
@@ -391,7 +391,7 @@ export class Study {
     const rs = this.rs;
     if (!h || !rs) return;
     h.focus(rs.id, null);
-    if (!this.panel) this.panel = h.stage.createDiv({ cls: "rpanel", attr: { role: "dialog", "aria-label": "랜덤 공부" } });
+    if (!this.panel) this.panel = h.stage.createDiv({ cls: "rpanel", attr: { role: "dialog", "aria-label": "랜덤 문제 풀기" } });
     const p = this.panel;
     p.empty();
     p.hidden = false;
@@ -399,11 +399,11 @@ export class Study {
     const d = DIFFS.find((x) => x.k === rs.diff);
     const head = p.createDiv({ cls: "rph" });
     const t = head.createDiv({ cls: "rpt" });
-    t.createEl("h2", { text: `랜덤 공부 · ${d ? d.name : ""}` });
+    t.createEl("h2", { text: `랜덤 문제 풀기 · ${d ? d.name : ""}` });
     const parts = ((n && n.path) || "").split("/");
     t.createDiv({ cls: "k", text: `지금 개념: ${n ? n.label : rs.id} · ${parts.slice(1, 3).map((x) => x.replace(/^(PART|CHAPTER) (\d+).*$/, (_m, a: string, b: string) => (a === "PART" ? "PART " : "CH ") + b)).join(" › ")}${n && n.page ? " · " + n.page : ""}` });
     const acts = head.createDiv({ cls: "rpa" });
-    acts.createEl("button", { text: "개념 설명", attr: { title: "이 개념의 카드를 열어요(랜덤 공부는 접어 둠)" } }).addEventListener("click", () => {
+    acts.createEl("button", { text: "개념 설명", attr: { title: "이 개념의 카드를 열어요(랜덤 문제 풀기는 접어 둠)" } }).addEventListener("click", () => {
       this.hidePanel();
       h.focus(rs.id, "main");
     });
@@ -619,7 +619,7 @@ export class Study {
     let mode: "quiz" | "ask" = "quiz";
     const show = () => {
       tabs.empty();
-      for (const [k, t] of [["quiz", "문제 풀기"], ["ask", "물어보기"]] as const) {
+      for (const [k, t] of [["quiz", "문제"], ["ask", "물어보기"]] as const) {
         const b = tabs.createEl("button", { text: t, cls: mode === k ? "on" : "", attr: { "aria-pressed": String(mode === k) } });
         b.addEventListener("click", () => {
           mode = k;
@@ -642,7 +642,7 @@ export class Study {
       el.empty();
       void this.renderQuiz(id, label, el, ctx, random);
     };
-    // Random study runs on the difficulty chosen with the "랜덤 공부" button; a concept's own study mixes every kind.
+    // Random study runs on the difficulty chosen with the "랜덤 문제 풀기" button; a concept's own study mixes every kind.
     const diff: Diff = random && this.rs ? this.rs.diff : "hard";
     const key = `${id}|${diff}`;
     const dname = DIFFS.find((d) => d.k === diff);

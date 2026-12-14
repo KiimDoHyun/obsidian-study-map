@@ -107,7 +107,7 @@
 .sm-root .pill{display:inline-block;border-radius:999px;padding:1px 9px;background:var(--hi);font-size:13px}
 /* Quiz results: progress, accuracy filter, card status line */
 .sm-root #prog{flex:1 1 150px;display:flex;align-items:center;gap:8px;min-width:0}
-.sm-root .pbar{flex:1;max-width:220px;height:8px;border-radius:999px;background:var(--pale);overflow:hidden}
+.sm-root .pbar{flex:1;min-width:60px;max-width:220px;height:8px;border-radius:999px;background:var(--pale);overflow:hidden}
 .sm-root .pfill{height:100%;background:var(--ok)}
 .sm-root .ptxt{font-size:13px;color:var(--sub)}
 .sm-root .rlab{flex:none;width:56px;font-size:12px;font-weight:600;color:var(--sub);line-height:30px}
@@ -159,7 +159,7 @@
 .sm-root .chat .ai{max-width:95%;border:1px solid var(--rule);border-radius:10px;padding:6px 10px;white-space:pre-wrap;font-size:15px;line-height:1.55}
 /* Web app: save to vault */
 .sm-root #learn{flex-wrap:wrap;row-gap:6px;min-height:40px}
-.sm-root #tools{flex:1 1 auto;display:flex;justify-content:flex-end;gap:8px;align-items:flex-start}
+.sm-root #tools{display:flex;justify-content:flex-end;gap:8px;align-items:flex-start;flex-wrap:wrap}
 .sm-root .rndbtn{position:relative;flex:none;min-height:30px;display:inline-flex;align-items:center;border:1px solid var(--slate);border-radius:8px;background:none;padding:0 10px;font-size:13px;font-weight:600;color:var(--slate)}
 .sm-root .rndbtn::after{content:"";position:absolute;top:-5px;bottom:-5px;left:0;right:0}
 .sm-root .sync{display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:0}

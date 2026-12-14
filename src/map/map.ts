@@ -71,10 +71,11 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const bc = row1.createEl("nav", { attr: { id: "bc", "aria-label": "지나온 단계" } });
   const homeBtn = row1.createEl("button", { text: "전체 지도", attr: { id: "home", "aria-label": "처음의 전체 지도로" } });
   // Study progress and the accuracy filter, each on its own labelled row.
+  // Web app actions (random questions, save, reload) get their own row, so the progress line keeps the whole width.
+  if (hooks.toolbar) hooks.toolbar(top.createDiv({ cls: "row", attr: { id: "tools" } }));
   const row3 = top.createDiv({ cls: "row", attr: { id: "learn" } });
   row3.createSpan({ cls: "rlab", text: "학습 진행" });
   const prog = row3.createDiv({ attr: { id: "prog" } });
-  if (hooks.toolbar) hooks.toolbar(row3.createDiv({ attr: { id: "tools" } }));
   const chipRow = top.createDiv({ cls: "row", attr: { id: "chips" } });
   chipRow.createSpan({ cls: "rlab", text: "정답률" });
   const chips = chipRow.createDiv({ cls: "chiplist", attr: { role: "group", "aria-label": "정답률로 거르기" } });
@@ -597,7 +598,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     ...o.kids.map((k): [MNode, string] => [k, "하위"]),
     ...relOf(o).map((k): [MNode, string] => [k, "관련"]),
   ];
-  const LABEL: Record<View, string> = { main: "개념 설명", src: "원문", q: "문제", note: "노트", rev: "복습", wrong: "오답", study: "공부하기" };
+  const LABEL: Record<View, string> = { main: "개념 설명", src: "원문", q: "문제", note: "노트", rev: "복습", wrong: "오답", study: "문제 풀기" };
 
   function closeCard() {
     pop.hidden = true;
@@ -640,7 +641,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     ph.createEl("button", { cls: "x", text: "✕", attr: { "aria-label": "카드 닫기" } }).addEventListener("click", closeCard);
     if (HK || pages || qs || hooks.study) {
       const pf = ph.createDiv({ cls: "pf" });
-      if (hooks.study) viewButton(pf, "study", "공부하기");
+      if (hooks.study) viewButton(pf, "study", "문제 풀기");
       if (HK) viewButton(pf, "note", "노트");
       if (pages) viewButton(pf, "src", `원문 ${pages}`);
       if (HK && revs) viewButton(pf, "rev", `복습 ${revs}`);
@@ -743,7 +744,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       }
       if (q.gichul.n) line.createSpan({ cls: "cloc", text: `기출 퀴즈 ${q.gichul.ok}/${q.gichul.n}` });
       if (q.ox && q.ox.n) line.createSpan({ cls: "cloc", text: `OX ${q.ox.ok}/${q.ox.n}` });
-      if (hooks.study) line.createEl("button", { cls: "mgo", text: "공부하기 ›" }).addEventListener("click", () => popRender("study"));
+      if (hooks.study) line.createEl("button", { cls: "mgo", text: "문제 풀기 ›" }).addEventListener("click", () => popRender("study"));
     }
     const st = pop.createDiv({ cls: "st" });
     const stat = (v: number, label: string, cls = "") => {

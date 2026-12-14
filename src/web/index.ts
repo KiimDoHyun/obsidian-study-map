@@ -19,7 +19,7 @@ export function mountStudyMap(root: HTMLElement, data: MapData, bank: Bank | nul
     ...hooks,
     toolbar: claude
       ? (el) => {
-          // "랜덤 공부" (quiz spec 6.1): a concept from all, fewer rounds first, opened on its study view.
+          // "랜덤 문제 풀기" (quiz spec 6.1): a concept from all, fewer rounds first, opened on its study view.
           // The difficulty is chosen here, once for the whole random study; while one runs, the button resumes it.
           const wrap = el.createDiv({ cls: "rndwrap" });
           const btn = wrap.createEl("button", { cls: "rndbtn", attr: { "aria-expanded": "false" } });
@@ -32,7 +32,7 @@ export function mountStudyMap(root: HTMLElement, data: MapData, bank: Bank | nul
           const label = () => {
             const r = study.randomState();
             const d = r && DIFFS.find((x) => x.k === r.diff);
-            btn.setText(r && d ? `▶ 이어하기 · ${d.name} ${Math.min(r.i + 1, r.n)}/${r.n}` : "▶ 랜덤 공부");
+            btn.setText(r && d ? `▶ 이어하기 · ${d.name} ${Math.min(r.i + 1, r.n)}/${r.n}` : "▶ 랜덤 문제 풀기");
             btn.classList.toggle("on", !!r);
           };
           const fill = () => {
