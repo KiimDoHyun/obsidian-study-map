@@ -188,10 +188,10 @@
 .sm-root .rndmenu .rndgo b{color:var(--slate)}
 /* Loading: a spinning ring before the text and dots after it (. .. ...) while making questions, grading, saving. */
 .sm-root .load::before,.sm-root .syncinfo.run::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;border:2px solid var(--rule);border-top-color:var(--slate);border-radius:50%;animation:sm-spin .8s linear infinite}
-.sm-root .load::after,.sm-root .syncinfo.run::after{content:"...";display:inline-block;width:0;overflow:hidden;vertical-align:bottom;animation:sm-dots 1.2s steps(4,end) infinite}
+.sm-root .load::after,.sm-root .syncinfo.run::after{content:"...";display:inline-block;width:1.25em;text-align:left;overflow:hidden;vertical-align:bottom;clip-path:inset(0 100% 0 0);animation:sm-dots 1.2s steps(4,end) infinite}
 @keyframes sm-spin{to{transform:rotate(360deg)}}
-@keyframes sm-dots{to{width:1.25em}}
-@media (prefers-reduced-motion:reduce){.sm-root .load::before,.sm-root .syncinfo.run::before{animation-duration:2.4s}.sm-root .load::after,.sm-root .syncinfo.run::after{animation:none;width:auto}}
+@keyframes sm-dots{to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){.sm-root .load::before,.sm-root .syncinfo.run::before{animation-duration:2.4s}.sm-root .load::after,.sm-root .syncinfo.run::after{animation:none;clip-path:none}}
 /* A failure: a short line; pressing it (⌄) unfolds the reason. */
 .sm-root .errd{margin:2px 0}
 .sm-root .errd summary{position:relative;list-style:none;cursor:pointer;color:var(--warn);font-weight:600;min-height:30px;display:inline-flex;align-items:center;gap:4px}
