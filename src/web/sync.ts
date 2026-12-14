@@ -48,11 +48,11 @@ function saveIcon(doc: Document): SVGSVGElement {
 /** The steps the save task reports (sync-app skill, step 0), in order. */
 const STEPS = ["앱 기록 읽기", "볼트에 쓰기", "문제 검증", "커밋", "지도 데이터 갱신", "앱 갱신", "옮김 표시"];
 
-/** "저장 중 2/7 · 볼트에 쓰기" for a known step; just "저장 중(몇 분 걸려요)" before the first step is reported. */
+/** "저장 중 2/7 · 볼트에 쓰기" for a known step; just "저장 중" before the first step is reported. */
 function runningText(step: string): string {
   const i = STEPS.indexOf(step);
   if (i >= 0) return `저장 중 ${i + 1}/${STEPS.length} · ${step}`;
-  return step ? `저장 중 · ${step}` : "저장 중(몇 분 걸려요)";
+  return step ? `저장 중 · ${step}` : "저장 중";
 }
 
 export function mountSync(
@@ -130,11 +130,11 @@ export function mountSync(
       state = "firing";
       firedAt = Date.now();
       show();
-      setInfo("저장 중(몇 분 걸려요)", "run");
+      setInfo("저장 중", "run");
       try {
         await mcp.callTool(SERVER, "fire_trigger", { trigger_id: opts.trigger }, { cache: false });
         state = "running";
-        setInfo("저장 중(몇 분 걸려요)", "run");
+        setInfo("저장 중", "run");
       } catch (e) {
         state = "";
         const err = e as McpError;

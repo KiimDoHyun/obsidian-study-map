@@ -500,7 +500,7 @@ export class Study {
     };
     let reason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
-      status(attempt ? "검증에서 걸린 문제를 다시 만드는 중" : `원문으로 문제 ${COUNT}개를 만드는 중(조금 걸려요)`);
+      status(attempt ? "검증에서 걸린 문제를 다시 만드는 중" : `원문으로 문제 ${COUNT}개를 만드는 중`);
       const made: BankQuestion[] = [];
       try {
         const v = await askJson(sample, ask + (reason ? `\n\n[앞 묶음이 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false });
