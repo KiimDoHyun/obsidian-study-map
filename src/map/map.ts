@@ -68,7 +68,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const top = root.createEl("header", { attr: { id: "top" } });
   const row1 = top.createDiv({ cls: "row" });
   // "한 단계 위로": a small chevron drawn as SVG so it sits exactly in the middle (a "‹" glyph sits low in most fonts).
-  const upBtn = row1.createEl("button", { attr: { id: "up", "aria-label": "한 단계 위로", title: "한 단계 위로" } });
+  const upBtn = row1.createEl("button", { attr: { id: "up", "aria-label": "한 단계 위로", "data-tip": "한 단계 위로" } });
   {
     const NS = "http://www.w3.org/2000/svg";
     const svg = doc.createElementNS(NS, "svg");
@@ -87,7 +87,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     upBtn.appendChild(svg);
   }
   const bc = row1.createEl("nav", { attr: { id: "bc", "aria-label": "지나온 단계" } });
-  const homeBtn = row1.createEl("button", { text: "전체 지도", attr: { id: "home", "aria-label": "처음의 전체 지도로" } });
+  const homeBtn = row1.createEl("button", { text: "전체 지도", attr: { id: "home", "aria-label": "처음의 전체 지도로", "data-tip": "처음의 전체 지도로" } });
   // Study progress and the accuracy filter, each on its own labelled row.
   // Web app actions (random questions, save, reload) get their own row, so the progress line keeps the whole width.
   if (hooks.toolbar) hooks.toolbar(top.createDiv({ cls: "row", attr: { id: "tools" } }));

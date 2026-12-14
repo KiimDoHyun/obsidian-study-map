@@ -12,13 +12,15 @@
 .sm-root .row{display:flex;align-items:center;gap:8px;padding:8px 10px}
 .sm-root .row+.row{padding-top:0}
 .sm-root #up,.sm-root #home{position:relative;height:32px;border:1px solid var(--rule);border-radius:8px;flex:none;font-size:13px;color:var(--sub);padding:0 9px;white-space:nowrap}
-.sm-root #up{width:32px;color:var(--ink);padding:0;display:grid;place-items:center}
+.sm-root #up{width:32px;border-color:var(--slate);color:var(--slate);padding:0;display:grid;place-items:center}
+.sm-root #up:not(:disabled):hover{background:var(--pale)}
 .sm-root #up svg{display:block}
 .sm-root #up::after,.sm-root #home::after{content:"";position:absolute;top:-4px;bottom:-4px;left:0;right:0}
-.sm-root #up:disabled{opacity:.35}
+.sm-root #up:disabled{border-style:dashed;border-color:var(--rule);color:var(--rule);cursor:default}
 .sm-root #bc{flex:1;display:flex;gap:2px;align-items:center;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 .sm-root #bc::-webkit-scrollbar{display:none}
-.sm-root #top .row:first-child{overflow:hidden}
+.sm-root #top .row:first-child{overflow:visible;min-width:0}
+.sm-root #bc{min-width:0}
 .sm-root #bc button{flex:none;min-height:40px;padding:0 4px;border:0;border-radius:6px;background:none;box-shadow:none;font-size:14px;color:var(--slate);max-width:60vw;overflow:hidden;text-overflow:ellipsis}
 .sm-root #bc button:hover{text-decoration:underline}
 .sm-root #bc button.cur{color:var(--ink);font-weight:600;font-size:15px;text-decoration:none;cursor:default}
@@ -219,6 +221,12 @@
 .sm-root .fr{-webkit-mask-image:linear-gradient(to right,var(--ink) calc(100% - 36px),transparent);mask-image:linear-gradient(to right,var(--ink) calc(100% - 36px),transparent)}
 .sm-root .fl{-webkit-mask-image:linear-gradient(to left,var(--ink) calc(100% - 36px),transparent);mask-image:linear-gradient(to left,var(--ink) calc(100% - 36px),transparent)}
 .sm-root .fl.fr{-webkit-mask-image:linear-gradient(to right,transparent,var(--ink) 36px,var(--ink) calc(100% - 36px),transparent);mask-image:linear-gradient(to right,transparent,var(--ink) 36px,var(--ink) calc(100% - 36px),transparent)}
+/* Quick tooltip (data-tip): shows right away under the button, unlike the browser's slow title. */
+.sm-root [data-tip]{position:relative}
+.sm-root [data-tip]::before{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:0;z-index:9;white-space:nowrap;font-size:12px;font-weight:400;line-height:1.4;color:var(--bg);background:var(--ink);border-radius:6px;padding:3px 8px;pointer-events:none;opacity:0;transition:opacity .12s .15s}
+.sm-root #home[data-tip]::before{left:auto;right:0}
+.sm-root [data-tip]:hover::before,.sm-root [data-tip]:focus-visible::before{opacity:1}
+.sm-root #up:disabled::before{content:"맨 위예요"}
 /* Plugin only: seat the map inside an Obsidian view. */
 .workspace-leaf-content[data-type="study-map"] .view-content{padding:0;overflow:hidden}
 .sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",var(--font-text,Georgia),serif}
