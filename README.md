@@ -1,4 +1,4 @@
-# Study Map (공부 지도) · 옵시디언 플러그인
+# Study Map · 옵시디언 플러그인 (공부 지도)
 
 공부 볼트([car-claims-study-Archive](https://github.com/KiimDoHyun/car-claims-study-Archive))의 **큰 그림 지도**를 옵시디언 안의 탭으로 띄우는 플러그인입니다.
 
@@ -12,7 +12,7 @@
 
 1. 옵시디언 설정 → 커뮤니티 플러그인 → 둘러보기에서 **BRAT**(Obsidian42 - BRAT)을 설치하고 켭니다.
 2. 명령 팔레트(PC) 또는 BRAT 설정에서 **「Add a beta plugin for testing」** → `KiimDoHyun/obsidian-study-map` 입력 → 추가.
-3. 커뮤니티 플러그인 목록에서 **Study Map (공부 지도)** 를 켭니다.
+3. 커뮤니티 플러그인 목록에서 **Study Map** 을 켭니다.
 4. 왼쪽 리본의 지도 아이콘 또는 명령 「공부 지도 열기」.
 
 업데이트는 BRAT이 릴리스를 보고 받아 옵니다.

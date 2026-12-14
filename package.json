@@ -1,6 +1,6 @@
 {
   "name": "obsidian-study-map",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Obsidian plugin: 공부 지도 (큰 그림 지도) with in-card note previews",
   "scripts": {

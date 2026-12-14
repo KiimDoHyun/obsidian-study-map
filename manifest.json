@@ -1,9 +1,9 @@
 {
   "id": "study-map",
-  "name": "Study Map (공부 지도)",
-  "version": "0.1.1",
+  "name": "Study Map",
+  "version": "0.1.2",
   "minAppVersion": "1.4.0",
-  "description": "볼트의 공부 그래프 데이터로 큰 그림 지도를 옵시디언 안에 띄우고, 개념 카드 안에서 원문 · 복습 · 기출 · 오답 노트를 바로 보여 줍니다.",
+  "description": "Show a fixed radial map of your study notes and preview linked notes inside the concept card.",
   "author": "KiimDoHyun",
   "isDesktopOnly": false
 }
