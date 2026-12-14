@@ -32,7 +32,7 @@ export interface QuizResult {
   acc: number | null;
   recent: { d: string; lv: number | string; s: number }[];
   /** Every level answer (date, difficulty, score), oldest first; used by the web app to recount. */
-  hist?: { d: string; lv: number; s: number }[];
+  hist?: { d: string; lv: number | string; s: number }[];
   /** Number of wrong or partly wrong answers in the log. */
   wrong: number;
   gichul: { n: number; ok: number };

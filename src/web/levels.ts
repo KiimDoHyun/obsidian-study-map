@@ -13,11 +13,13 @@ export interface QuizSpec {
   bankPerLevel: number;
   /** Make new questions when every one was asked within this many days. */
   reuseGapDays: number;
+  /** Question kinds for each difficulty step (쉬움 · 중간 · 어려움). */
+  modes: Record<"easy" | "mid" | "hard", (number | "OX")[]>;
 }
 
 export interface LevelTry {
   d: string;
-  lv: number;
+  lv: number | string;
   s: number;
 }
 

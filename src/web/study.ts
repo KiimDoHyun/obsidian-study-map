@@ -93,10 +93,49 @@ const ansText = (q: BankQuestion) => q.answer;
 /** One round: one concept, `spec.round` questions of random difficulty (quiz spec 2). */
 interface Round {
   id: string;
-  ox: boolean;
+  diff: Diff;
   qs: BankQuestion[];
   i: number;
 }
+
+/** sample.json with a fallback: the platform rejects with a plain {code, message, text?} object, not an Error. */
+const parseLoose = (t: string): unknown => {
+  const body = t.replace(/^[\s\S]*?```(?:json)?\s*/, "").replace(/```[\s\S]*$/, "");
+  const a = body.indexOf("{");
+  const b = body.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("답에서 JSON을 찾지 못했어요");
+  return JSON.parse(body.slice(a, b + 1)) as unknown;
+};
+const errText = (e: unknown) =>
+  e instanceof Error ? e.message : isObj(e) ? [str(e.code), str(e.message)].filter(Boolean).join(": ") || "알 수 없는 오류" : String(e);
+async function askJson(sample: Sample, input: string, opts: SampleOpts): Promise<unknown> {
+  try {
+    return await sample.json(input, opts);
+  } catch (e) {
+    const code = isObj(e) ? str(e.code) : "";
+    if (isObj(e) && str(e.text)) {
+      try {
+        return parseLoose(str(e.text));
+      } catch {
+        // fall through to one plain call
+      }
+    }
+    if (code === "rate_limited" || code === "not_granted") throw new Error(errText(e));
+    try {
+      const r = await sample(input + "\n\n(다른 말 없이 JSON 하나만 답한다.)", opts);
+      return parseLoose(r.text);
+    } catch (e2) {
+      throw new Error(`${errText(e)} / 다시 시도: ${errText(e2)}`);
+    }
+  }
+}
+
+export type Diff = "easy" | "mid" | "hard";
+const DIFFS: { k: Diff; name: string; desc: string }[] = [
+  { k: "easy", name: "쉬움", desc: "OX만" },
+  { k: "mid", name: "중간", desc: "OX · 객관식 · 빈칸" },
+  { k: "hard", name: "어려움", desc: "주관식 · 직접 설명까지" },
+];
 
 export class Study {
   private sample: Sample | null = null;
@@ -154,7 +193,7 @@ export class Study {
     const mine = this.tries.filter((t) => t.concept === id);
     if (!mine.length) return base;
     const hist: LevelTry[] = [...((base && base.hist) || [])];
-    for (const t of mine) if (typeof t.lv === "number") hist.push({ d: t.date, lv: t.lv, s: t.score });
+    for (const t of mine) hist.push({ d: t.date, lv: t.lv, s: t.score });
     const st = countTries(hist, this.bank.spec);
     const ox = mine.filter((t) => t.lv === "OX");
     return {
@@ -219,9 +258,10 @@ export class Study {
   }
 
   /** Plans one round: random difficulties, reuse what can be reused, make the rest in one call. */
-  private async plan(id: string, ox: boolean, status: (t: string) => void = () => undefined): Promise<Round> {
+  private async plan(id: string, diff: Diff, status: (t: string) => void = () => undefined): Promise<Round> {
     const S = this.bank.spec;
-    const lvs: (number | "OX")[] = Array.from({ length: S.round }, () => (ox ? "OX" : 1 + Math.floor(Math.random() * S.maxLevel)));
+    const kinds = S.modes[diff];
+    const lvs: (number | "OX")[] = Array.from({ length: S.round }, () => kinds[Math.floor(Math.random() * kinds.length)]);
     const used = new Set<string>();
     const usedAns = new Set<string>();
     const slots: (BankQuestion | null)[] = lvs.map((lv) => {
@@ -252,16 +292,34 @@ export class Study {
     }
     const qs = slots.filter((x): x is BankQuestion => !!x);
     if (!qs.length) throw new Error("낼 문제를 만들지 못했어요");
-    return { id, ox, qs, i: 0 };
+    return { id, diff, qs, i: 0 };
   }
 
   /** The round being answered, and the next one made ahead (quiz spec 6.1-2). */
   private round: Round | null = null;
-  private ahead: { id: string; ox: boolean; p: Promise<Round> } | null = null;
+  private ahead: { id: string; diff: Diff; p: Promise<Round> } | null = null;
+  /** Chosen difficulty (kept for this browser when storage works). */
+  private diff: Diff | null = (() => {
+    try {
+      const v = window.localStorage.getItem("study-map-diff");
+      return v === "easy" || v === "mid" || v === "hard" ? v : null;
+    } catch {
+      return null;
+    }
+  })();
   /** Set by startRandom(): the next study view opened for this concept runs in random mode. */
   private randomFor: string | null = null;
   private randomOn = false;
   private open: (id: string) => void = () => undefined;
+
+  private setDiff(d: Diff) {
+    this.diff = d;
+    try {
+      window.localStorage.setItem("study-map-diff", d);
+    } catch {
+      // kept for this visit only
+    }
+  }
 
   setOpen(f: (id: string) => void) {
     this.open = f;
@@ -281,16 +339,16 @@ export class Study {
   }
 
   startRandom(except?: string) {
-    const id = this.ahead && this.ahead.id !== except && this.randomOn ? this.ahead.id : this.nextRandom(except);
+    const id = this.ahead && this.ahead.id !== except ? this.ahead.id : this.nextRandom(except);
     this.randomFor = id;
     this.open(id);
   }
 
-  private prefetch(id: string, ox: boolean) {
-    if (!this.sample || (this.ahead && this.ahead.id === id && this.ahead.ox === ox)) return;
-    const p = this.plan(id, ox);
+  private prefetch(id: string, diff: Diff) {
+    if (!this.sample || (this.ahead && this.ahead.id === id && this.ahead.diff === diff)) return;
+    const p = this.plan(id, diff);
     p.catch(() => undefined);
-    this.ahead = { id, ox, p };
+    this.ahead = { id, diff, p };
   }
 
   private async make(id: string, lvs: (number | "OX")[], status: (t: string) => void): Promise<BankQuestion[]> {
@@ -353,7 +411,7 @@ export class Study {
       status(attempt ? "검증에서 걸린 문제를 다시 만드는 중…" : `Claude가 원문으로 문제 ${COUNT}개를 만드는 중… (조금 걸려요)`);
       const made: BankQuestion[] = [];
       try {
-        const v = await sample.json(ask + (reason ? `\n\n[앞 묶음이 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false });
+        const v = await askJson(sample, ask + (reason ? `\n\n[앞 묶음이 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false });
         const list = isObj(v) && Array.isArray(v["문제들"]) ? v["문제들"] : [];
         for (let k = 0; k < Math.min(list.length, lvs.length); k++) {
           try {
@@ -363,7 +421,7 @@ export class Study {
           }
         }
       } catch (e) {
-        reason = e instanceof Error ? e.message : "형식 오류";
+        reason = errText(e);
         continue;
       }
       if (!made.length) {
@@ -371,7 +429,8 @@ export class Study {
         continue;
       }
       status(`만든 ${made.length}문제를 원문과 대조해 검증하는 중…`);
-      const check = await sample.json(
+      const check = await askJson(
+        sample,
         [
           "너는 퀴즈 문제 검증자다. 아래 [자료]만 근거로 [문제들]을 하나씩 검사한다.",
           "통과 조건: 정답이 자료와 맞음(표기 그대로) · 객관식은 정답이 하나뿐이고 다른 보기가 자료상 틀림 · 문제에 답이 드러나지 않음(정답 글자나 그 일부가 문제 문장에 남아 있으면 불통과) · 근거쪽이 「원문 노트 이름#교재 제목」이고 그 제목 아래에 근거 문장이 있음 · 내용을 몰라도 맞힐 수 있는 패턴(튀는 보기, 정답만 긴 보기)이 없음 · 빈칸은 핵심어 · OX X는 한 군데만 바뀌고 분명히 틀림 · Lv.5 핵심 요소가 자료의 요소. 묶음 전체에서 정답이 한 패턴으로 몰리면 몰린 문제를 불통과.",
@@ -417,7 +476,8 @@ export class Study {
       q.lv === 5
         ? `핵심 요소마다 답에 그 뜻이 들어 있는지 본다. 점수 = 들어간 요소 수 ÷ 전체 × 100(반올림). 메모 = 빠진 요소(원문 표기). 핵심 요소: ${q.keys.join(" / ")}`
         : `정답 「${q.answer}」(허용: ${q.allow.join(", ") || "없음"}). 표기가 같으면 100, 뜻은 맞는데 표기가 다르면 50(메모: 원문은 「…」), 아니면 0.`;
-    const v = await sample.json(
+    const v = await askJson(
+      sample,
       [
         "너는 손해사정이론 퀴즈 채점자다. [자료]만 근거로 채점한다. 학생의 답은 고치지 않는다.",
         `문제: ${q.q}`,
@@ -467,10 +527,10 @@ export class Study {
     this.randomFor = null;
     const tabs = el.createDiv({ cls: "stabs" });
     const body = el.createDiv({ cls: "sbody" });
-    let mode: "quiz" | "ox" | "ask" = "quiz";
+    let mode: "quiz" | "ask" = "quiz";
     const show = () => {
       tabs.empty();
-      for (const [k, t] of [["quiz", "문제 풀기"], ["ox", "OX"], ["ask", "물어보기"]] as const) {
+      for (const [k, t] of [["quiz", "문제 풀기"], ["ask", "물어보기"]] as const) {
         const b = tabs.createEl("button", { text: t, cls: mode === k ? "on" : "", attr: { "aria-pressed": String(mode === k) } });
         b.addEventListener("click", () => {
           mode = k;
@@ -479,35 +539,64 @@ export class Study {
       }
       body.empty();
       if (mode === "ask") this.renderAsk(id, label, body);
-      else void this.renderQuiz(id, label, body, ctx, mode === "ox");
+      else void this.renderQuiz(id, label, body, ctx);
     };
     show();
   }
 
-  private async renderQuiz(id: string, label: string, el: HTMLElement, ctx: StudyContext, ox: boolean) {
+  private async renderQuiz(id: string, label: string, el: HTMLElement, ctx: StudyContext) {
     await this.ready;
     const S = this.bank.spec;
     const st = this.quizOf(id);
-    const random = this.randomOn && !ox;
+    const random = this.randomOn;
+    const again = () => {
+      el.empty();
+      void this.renderQuiz(id, label, el, ctx);
+    };
+    // 1) Difficulty first (quiz spec 2): 쉬움 · 중간 · 어려움.
+    if (!this.diff) {
+      el.createEl("p", { cls: "s", text: (random ? "랜덤 공부 · " : "") + "난이도를 고르면 5문제가 나와요. 나중에 위에서 바꿀 수 있어요." });
+      const pick = el.createDiv({ cls: "dpick" });
+      for (const d of DIFFS) {
+        const b = pick.createEl("button");
+        b.createEl("b", { text: d.name });
+        b.createSpan({ text: d.desc });
+        b.addEventListener("click", () => {
+          this.setDiff(d.k);
+          again();
+        });
+      }
+      return;
+    }
+    const diff = this.diff;
+    const seg = el.createDiv({ cls: "dseg", attr: { role: "group", "aria-label": "난이도" } });
+    for (const d of DIFFS) {
+      const b = seg.createEl("button", { text: d.name, cls: d.k === diff ? "on" : "", attr: { "aria-pressed": String(d.k === diff), title: d.desc } });
+      b.addEventListener("click", () => {
+        if (d.k === diff) return;
+        this.setDiff(d.k);
+        this.round = null;
+        again();
+      });
+    }
     el.createEl("p", {
       cls: "s",
-      text:
-        (random ? "랜덤 공부 · 덜 푼 개념부터 골라요 · " : "") +
-        (ox
-          ? "원문 문장이 그대로면 O, 한 군데 바뀌었으면 X. 푼 수 · 정답률과 따로 세요."
-          : `이 개념 ${st ? st.rounds : 0}회 · ${st ? st.n : 0}문제 · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"} · 1회 = ${S.round}문제, 난이도는 섞여 나와요`),
+      text: (random ? "랜덤 공부 · " : "") + `이 개념 ${st ? st.rounds : 0}회 · ${st ? st.n : 0}문제 · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"}`,
     });
     const box = el.createDiv({ cls: "qz" });
     const msg = box.createEl("p", { cls: "s", text: "문제를 고르는 중…" });
-    // The round: keep going, or take the one made ahead, or plan a new one.
-    let R = this.round && this.round.id === id && this.round.ox === ox && this.round.i < this.round.qs.length ? this.round : null;
+    // 2) The round: keep going, or take the one made ahead, or plan a new one.
+    let R = this.round && this.round.id === id && this.round.diff === diff && this.round.i < this.round.qs.length ? this.round : null;
     if (!R) {
       try {
-        const a = this.ahead && this.ahead.id === id && this.ahead.ox === ox ? this.ahead.p : null;
-        this.ahead = a ? null : this.ahead;
-        R = a ? await a.catch(() => this.plan(id, ox, (t) => msg.setText(t))) : await this.plan(id, ox, (t) => msg.setText(t));
+        const a = this.ahead && this.ahead.id === id && this.ahead.diff === diff ? this.ahead.p : null;
+        if (a) this.ahead = null;
+        R = a ? await a.catch(() => this.plan(id, diff, (t) => msg.setText(t))) : await this.plan(id, diff, (t) => msg.setText(t));
       } catch (e) {
-        msg.setText((e instanceof Error ? e.message : String(e)) + " · 채팅에서 「퀴즈 " + label + "」로 풀 수 있어요");
+        msg.setText(errText(e));
+        const row = box.createDiv({ cls: "qact" });
+        row.createEl("button", { cls: "next", text: "다시 시도" }).addEventListener("click", again);
+        row.createEl("button", { text: "그만 풀기" }).addEventListener("click", () => ctx.back());
         return;
       }
       this.round = R;
@@ -516,10 +605,7 @@ export class Study {
     const round = R;
     const cur = round.qs[round.i];
     // Make the next round ahead (6.1-2): at the `prefetchAt`-th question.
-    if (round.i + 1 === S.prefetchAt) {
-      const nextId = random ? this.nextRandom(id) : id;
-      this.prefetch(nextId, ox);
-    }
+    if (round.i + 1 === S.prefetchAt) this.prefetch(random ? this.nextRandom(id) : id, diff);
     const lvText = cur.lv === "OX" ? "OX" : `Lv.${cur.lv} ${LEVELS[cur.lv]}`;
     box.createEl("p", { cls: "qq", text: `이번 회차 ${round.i + 1}/${round.qs.length} · ${lvText}${cur.ref.startsWith("앱#") ? " · 앱에서 만든 문제" : ""}` });
     box.createDiv({ cls: "qd", text: cur.q.replace(/<br>/g, "\n") });
@@ -536,20 +622,31 @@ export class Study {
       if (g.memo) fb.createDiv({ cls: "s", text: g.memo });
       if (cur.src) fb.createDiv({ cls: "cloc", text: `근거: ${clean(cur.src).replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, "")}` });
       const row = fb.createDiv({ cls: "qact" });
-      const again = () => {
-        el.empty();
-        void this.renderQuiz(id, label, el, ctx, ox);
-      };
-      if (round.i < round.qs.length) row.createEl("button", { cls: "next", text: "다음 문제 ›" }).addEventListener("click", again);
-      else if (random) row.createEl("button", { cls: "next", text: "다음 개념 ›" }).addEventListener("click", () => this.startRandom(id));
-      else row.createEl("button", { cls: "next", text: `이 개념 ${S.round}문제 더 ›` }).addEventListener("click", again);
-      row.createEl("button", { text: "그만 풀기" }).addEventListener("click", () => {
+      const stop = () => {
         this.randomOn = false;
         ctx.back();
-      });
-      if (round.i >= round.qs.length) {
+      };
+      if (round.i < round.qs.length) {
+        row.createEl("button", { cls: "next", text: "다음 문제 ›" }).addEventListener("click", again);
+        row.createEl("button", { text: "그만 풀기" }).addEventListener("click", stop);
+      } else {
+        // End of a round (quiz spec 6.1-4): the same 5 again, 5 new on this concept, another concept, or stop.
         const after = this.quizOf(id);
         fb.createDiv({ cls: "s", text: `이번 회차 끝 · 이 개념 ${after ? after.rounds : 0}회 · ${after ? after.n : 0}문제` });
+        row.addClass("qend");
+        row.createEl("button", { text: "같은 문제 다시 풀기" }).addEventListener("click", () => {
+          round.i = 0;
+          again();
+        });
+        row.createEl("button", { cls: random ? "" : "next", text: "이 개념 한 번 더" }).addEventListener("click", () => {
+          this.round = null;
+          again();
+        });
+        row.createEl("button", { cls: random ? "next" : "", text: "다른 개념 ›" }).addEventListener("click", () => {
+          this.round = null;
+          this.startRandom(id);
+        });
+        row.createEl("button", { text: "그만 풀기" }).addEventListener("click", stop);
       }
     };
     if (cur.lv === 1 || cur.lv === 3 || cur.lv === "OX") {
