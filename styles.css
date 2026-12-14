@@ -191,6 +191,17 @@
 .sm-root .load::before,.sm-root .syncinfo.run::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;border:2px solid var(--rule);border-top-color:var(--slate);border-radius:50%;animation:sm-spin .8s linear infinite}
 @keyframes sm-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.sm-root .load::before,.sm-root .syncinfo.run::before{animation-duration:2.4s}}
+/* Random study panel: its own window over the map (not the concept card). */
+.sm-root .rpanel{position:absolute;left:10px;right:10px;bottom:calc(10px + var(--dock,0px));z-index:7;max-width:540px;max-height:calc(100% - 20px);overflow:auto;overscroll-behavior:contain;background:var(--bg);border:2px solid var(--slate);border-radius:14px;box-shadow:0 10px 30px rgb(0 0 0/.2)}
+.sm-root .rpanel[hidden]{display:none}
+.sm-root .rph{position:sticky;top:0;z-index:1;display:flex;align-items:flex-start;gap:8px;padding:10px 12px;background:var(--slate);color:var(--bg)}
+.sm-root .rpt{flex:1;min-width:0}
+.sm-root .rph h2{font-size:17px;color:var(--bg);margin:0}
+.sm-root .rph .k{font-size:12px;color:var(--bg);opacity:.9;margin-top:2px}
+.sm-root .rpa{display:flex;gap:6px;flex:none}
+.sm-root .rpa button{position:relative;min-height:30px;border:1px solid var(--bg);border-radius:8px;background:none;padding:0 8px;font-size:12px;font-weight:600;color:var(--bg)}
+.sm-root .rpa button::after{content:"";position:absolute;top:-5px;bottom:-5px;left:0;right:0}
+.sm-root .rpb{padding:8px 12px 12px}
 /* Plugin only: seat the map inside an Obsidian view. */
 .workspace-leaf-content[data-type="study-map"] .view-content{padding:0;overflow:hidden}
 .sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",var(--font-text,Georgia),serif}

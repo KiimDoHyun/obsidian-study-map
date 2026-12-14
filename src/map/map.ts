@@ -990,11 +990,15 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     keys: () => ALLN.map((o) => ({ key: o.key, kind: o.kind, name: nameOf(o), id: o.kind === "concept" ? o.n.id : null, up: o.up ? o.up.key : null, d: o.d })),
     branches: () => ROOT.kids.map((o) => o.key),
     go: (key) => fly(NODES.get(key) || ROOT, false),
-    openStudy: (id) => {
+    focusConcept: (id, card = null) => {
       const o = [...NODES.values()].find((x) => x.kind === "concept" && x.n.id === id);
       if (!o) return;
       fly(o);
-      if (hooks.study) popRender("study");
+      if (!card) {
+        pop.hidden = true;
+        hintEl.hidden = true;
+        redraw();
+      } else if (card === "study" && hooks.study) popRender("study");
     },
     refresh: () => {
       progress();

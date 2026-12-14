@@ -114,8 +114,8 @@ export interface MapApi {
   keys: () => { key: string; kind: string; name: string; id: string | null; up: string | null; d: number }[];
   branches: () => string[];
   go: (key: string) => void;
-  /** Web app: fly to a concept and open its card on the study view. */
-  openStudy: (conceptId: string) => void;
+  /** Web app: fly to a concept; with card, open its card (on a view), without, only show it on the map. */
+  focusConcept: (conceptId: string, card?: "main" | "study" | null) => void;
   /** Redraw after quiz results changed. */
   refresh: () => void;
   destroy: () => void;

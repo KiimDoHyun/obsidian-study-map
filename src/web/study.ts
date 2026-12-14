@@ -280,9 +280,25 @@ export class Study {
       } catch (e) {
         if (slots.every((x) => !x) && !missing.some((lv) => this.anyOf(id, lv, used))) throw e;
       }
+      // Fill the round: questions that failed checking are made once more (quiz spec 6.1-2).
+      const take = (i: number) => made.findIndex((q) => q.lv === lvs[i] && !used.has(q.ref));
+      const still = lvs.filter((_, i) => !slots[i]);
+      const short: (number | "OX")[] = [];
+      for (const lv of new Set(still)) {
+        const need = still.filter((x) => x === lv).length - made.filter((q) => q.lv === lv).length;
+        for (let k = 0; k < need; k++) short.push(lv);
+      }
+      if (short.length) {
+        try {
+          status(`검증을 통과하지 못한 ${short.length}문제를 다시 만드는 중…`);
+          made = made.concat(await this.make(id, short, status));
+        } catch {
+          // fewer questions this round
+        }
+      }
       for (let i = 0; i < slots.length; i++) {
         if (slots[i]) continue;
-        const k = made.findIndex((q) => q.lv === lvs[i] && !used.has(q.ref));
+        const k = take(i);
         const q = k >= 0 ? made[k] : this.anyOf(id, lvs[i], used);
         if (q) {
           used.add(q.ref);
@@ -300,11 +316,13 @@ export class Study {
   private ahead: { id: string; diff: Diff; p: Promise<Round> } | null = null;
   /** The random study (quiz spec 2): its difficulty and the concept it is on. Lives until "그만 풀기" or "끝내기". */
   private rs: { diff: Diff; id: string } | null = null;
-  private open: (id: string) => void = () => undefined;
   private onRandom: () => void = () => undefined;
+  /** Where the random study panel lives, and how to move the map (set by index.ts). */
+  private host: { stage: HTMLElement; focus: (id: string, card: "main" | null) => void; refresh: () => void } | null = null;
+  private panel: HTMLElement | null = null;
 
-  setOpen(f: (id: string) => void) {
-    this.open = f;
+  setHost(h: { stage: HTMLElement; focus: (id: string, card: "main" | null) => void; refresh: () => void }) {
+    this.host = h;
   }
 
   setOnRandom(f: () => void) {
@@ -320,12 +338,45 @@ export class Study {
   }
 
   resumeRandom() {
-    if (this.rs) this.open(this.rs.id);
+    if (this.rs) this.showPanel();
   }
 
   endRandom() {
     this.rs = null;
+    this.hidePanel();
     this.onRandom();
+  }
+
+  /** Random study panel (quiz spec 6.1): its own window over the map, not the concept card. */
+  private hidePanel() {
+    if (this.panel) this.panel.hidden = true;
+  }
+
+  private showPanel() {
+    const h = this.host;
+    const rs = this.rs;
+    if (!h || !rs) return;
+    h.focus(rs.id, null);
+    if (!this.panel) this.panel = h.stage.createDiv({ cls: "rpanel", attr: { role: "dialog", "aria-label": "랜덤 공부" } });
+    const p = this.panel;
+    p.empty();
+    p.hidden = false;
+    const n = this.byId.get(rs.id);
+    const d = DIFFS.find((x) => x.k === rs.diff);
+    const head = p.createDiv({ cls: "rph" });
+    const t = head.createDiv({ cls: "rpt" });
+    t.createEl("h2", { text: `랜덤 공부 · ${d ? d.name : ""}` });
+    const parts = ((n && n.path) || "").split("/");
+    t.createDiv({ cls: "k", text: `지금 개념: ${n ? n.label : rs.id} · ${parts.slice(1, 3).map((x) => x.replace(/^(PART|CHAPTER) (\d+).*$/, (_m, a: string, b: string) => (a === "PART" ? "PART " : "CH ") + b)).join(" › ")}${n && n.page ? " · " + n.page : ""}` });
+    const acts = head.createDiv({ cls: "rpa" });
+    acts.createEl("button", { text: "개념 설명", attr: { title: "이 개념의 카드를 열어요(랜덤 공부는 접어 둠)" } }).addEventListener("click", () => {
+      this.hidePanel();
+      h.focus(rs.id, "main");
+    });
+    acts.createEl("button", { text: "접기", attr: { title: "위의 「이어하기」로 다시 열어요" } }).addEventListener("click", () => this.hidePanel());
+    acts.createEl("button", { cls: "end", text: "끝내기" }).addEventListener("click", () => this.endRandom());
+    const body = p.createDiv({ cls: "rpb study" });
+    this.render(rs.id, body, { back: () => this.endRandom(), refresh: () => h.refresh() }, true);
   }
 
   /** Random study (quiz spec 2): over all concepts, fewer rounds first, never the same concept twice in a row. */
@@ -347,7 +398,7 @@ export class Study {
     const id = this.ahead && this.ahead.id !== except && this.ahead.diff === d ? this.ahead.id : this.nextRandom(except);
     this.rs = { diff: d, id };
     this.onRandom();
-    this.open(id);
+    this.showPanel();
   }
 
   private prefetch(id: string, diff: Diff) {
@@ -524,7 +575,7 @@ export class Study {
   }
 
   /* ---------- the view ---------- */
-  render(id: string, el: HTMLElement, ctx: StudyContext) {
+  render(id: string, el: HTMLElement, ctx: StudyContext, random = false) {
     const n = this.byId.get(id);
     const label = n ? n.label : id;
     const tabs = el.createDiv({ cls: "stabs" });
@@ -541,20 +592,19 @@ export class Study {
       }
       body.empty();
       if (mode === "ask") this.renderAsk(id, label, body);
-      else void this.renderQuiz(id, label, body, ctx);
+      else void this.renderQuiz(id, label, body, ctx, random);
     };
     show();
   }
 
-  private async renderQuiz(id: string, label: string, el: HTMLElement, ctx: StudyContext) {
+  private async renderQuiz(id: string, label: string, el: HTMLElement, ctx: StudyContext, random: boolean) {
     await this.ready;
     const S = this.bank.spec;
     const st = this.quizOf(id);
-    // The random study's concept runs on its difficulty; any other concept's own study mixes every kind.
-    const random = !!this.rs && this.rs.id === id;
+    // The random study panel runs on its difficulty; a concept card's own study mixes every kind.
     const again = () => {
       el.empty();
-      void this.renderQuiz(id, label, el, ctx);
+      void this.renderQuiz(id, label, el, ctx, random);
     };
     // Random study runs on the difficulty chosen with the "랜덤 공부" button; a concept's own study mixes every kind.
     const diff: Diff = random && this.rs ? this.rs.diff : "hard";
@@ -563,7 +613,7 @@ export class Study {
     el.createEl("p", {
       cls: "s",
       text:
-        (random && dname ? `랜덤 공부 · ${dname.name}(${dname.desc}) · ` : "") +
+        (random && dname ? `${dname.desc} · ` : "") +
         `이 개념 ${st ? st.rounds : 0}회 · ${st ? st.n : 0}문제 · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"}`,
     });
     const box = el.createDiv({ cls: "qz" });

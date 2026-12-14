@@ -88,6 +88,10 @@ export function mountStudyMap(root: HTMLElement, data: MapData, bank: Bank | nul
     study: { render: (id, el, ctx) => study.render(id, el, ctx) },
   });
   study.setOnChange(() => api.refresh());
-  study.setOpen((id) => api.openStudy(id));
+  study.setHost({
+    stage: root.querySelector<HTMLElement>("#stage") || root,
+    focus: (id, card) => api.focusConcept(id, card),
+    refresh: () => api.refresh(),
+  });
   return api;
 }
