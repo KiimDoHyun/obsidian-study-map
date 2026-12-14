@@ -165,8 +165,10 @@
 .sm-root #learn{flex-wrap:wrap;row-gap:6px;min-height:40px}
 .sm-root #tools{flex:1 1 auto;display:flex;justify-content:flex-end}
 .sm-root .sync{display:flex;align-items:center;gap:6px;min-width:0}
-.sm-root .savebtn{flex:none;min-height:40px;border:1px solid var(--slate);border-radius:999px;padding:0 12px;font-size:13px;font-weight:600;color:var(--slate)}
+.sm-root .savebtn,.sm-root .rldbtn{flex:none;min-height:34px;border:1px solid var(--rule);border-radius:8px;background:none;padding:0 8px;font-size:12px;font-weight:600;color:var(--slate)}
+.sm-root .rldbtn{color:var(--sub);font-weight:400}
 .sm-root .savebtn:disabled{opacity:.5}
+@media(max-width:820px){.sm-root .savebtn,.sm-root .rldbtn{min-height:40px}}
 .sm-root .syncinfo{font-size:12px;color:var(--sub);max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sm-root .syncinfo.run{color:var(--slate)}
 .sm-root .syncinfo.ok{color:var(--ok)}

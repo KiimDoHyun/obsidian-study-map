@@ -31,6 +31,10 @@ export function mountSync(
   el.addClass("sync");
   const btn = el.createEl("button", { cls: "savebtn", text: "볼트에 저장" });
   const info = el.createSpan({ cls: "syncinfo" });
+  // Reload the whole page: the map, the question bank and the save state come back fresh.
+  el.createEl("button", { cls: "rldbtn", text: "↻ 새로고침", attr: { "aria-label": "새로고침" } }).addEventListener("click", () =>
+    el.win.location.reload(),
+  );
   let state = "";
   let firedAt = 0;
   const show = () => {

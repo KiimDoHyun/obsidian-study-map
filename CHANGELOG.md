@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.8
+
+- Web app: smaller "볼트에 저장" button and a "↻ 새로고침" button beside it.
+
 ## 0.3.7
 
 - Breadcrumbs are plain text links joined by "›" instead of pill buttons; the current place is bold.
