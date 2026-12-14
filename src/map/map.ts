@@ -102,7 +102,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const hintEl = stage.createDiv({ attr: { id: "hint" } });
   const pop = stage.createDiv({ attr: { id: "pop" } });
   pop.hidden = true;
-  const ctx = cv.getContext("2d");
+  const ctx = cv.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("이 화면에서는 지도를 그릴 수 없어요(canvas 2d 없음).");
   const cx = ctx;
 
@@ -341,9 +341,19 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   /* ---------- drawing ---------- */
   const sx = (o: MNode) => T.applyX(o.x);
   const sy = (o: MNode) => T.applyY(o.y);
+  /* Speed (user 2026-12-14: frames dropped while moving): set a font only when it changes (parsing a font string is slow),
+     and keep wrapped label lines, which need many measureText calls, between frames. */
+  let curFont = "";
+  const setFont = (f: string) => {
+    if (f !== curFont) {
+      cx.font = f;
+      curFont = f;
+    }
+  };
+  const wrapCache = new Map<string, string[]>();
   function pill(x: number, y: number, t: string, fs: number, opt: PillOpts = {}) {
     const { bg = K.bg, fg = K.ink, bd = K.rule, w = 600, align = "left", dash = false, pad = 6 } = opt;
-    cx.font = `${w} ${fs}px ${SAN}`;
+    setFont(`${w} ${fs}px ${SAN}`);
     const bw = cx.measureText(t).width + pad * 2;
     const bh = fs * 1.6;
     const x0 = align === "right" ? x - bw : align === "center" ? x - bw / 2 : x;
@@ -366,7 +376,10 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     return { x: x0, y: y - bh / 2, w: bw, h: bh };
   }
   function wrapLines(t: string, maxW: number, fs: number, w = 400) {
-    cx.font = `${w} ${fs}px ${SAN}`;
+    const key = `${w}|${fs}|${maxW}|${t}`;
+    const hit = wrapCache.get(key);
+    if (hit) return hit;
+    setFont(`${w} ${fs}px ${SAN}`);
     const out: string[] = [];
     let line = "";
     const m = (x: string) => cx.measureText(x).width;
@@ -390,6 +403,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       }
     }
     if (line) out.push(line);
+    wrapCache.set(key, out);
     return out;
   }
   function link(a: MNode, b: MNode) {
@@ -407,6 +421,8 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
 
   function draw() {
     raf = 0;
+    curFont = "";
+    qzCache.clear();
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cx.fillStyle = K.bg;
     cx.fillRect(0, 0, W, H);
@@ -417,7 +433,17 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     cx.strokeStyle = K.rule;
     cx.globalAlpha = dim ? 0.4 : 1;
     cx.beginPath();
-    for (const o of ALLN) if (o.up) link(o.up, o);
+    const off = (o: MNode) => {
+      const x = sx(o);
+      const y = sy(o);
+      return x < -60 ? 1 : x > W + 60 ? 2 : y < -60 ? 3 : y > H + 60 ? 4 : 0;
+    };
+    for (const o of ALLN) {
+      if (!o.up) continue;
+      const a = off(o);
+      if (a && a === off(o.up)) continue; // both ends past the same edge: nothing of it shows
+      link(o.up, o);
+    }
     cx.stroke();
     cx.globalAlpha = 1;
     if (dim) {
@@ -507,15 +533,18 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       const weight = o.kind === "concept" ? 500 : 700;
       const lines = wrapLines(t, mw, fs, weight).slice(0, 2);
       if (lines.length === 2 && wrapLines(t, mw, fs).length > 2) lines[1] = lines[1].slice(0, -1) + "…";
-      cx.font = `${weight} ${fs}px ${o.kind === "branch" ? SER : SAN}`;
+      setFont(`${weight} ${fs}px ${o.kind === "branch" ? SER : SAN}`);
       cx.textBaseline = "middle";
       cx.textAlign = al;
       cx.lineWidth = 4;
       cx.lineJoin = "round";
       lines.forEach((l, i) => {
         const ly = y + (i - (lines.length - 1) / 2) * fs * 1.25;
-        cx.strokeStyle = K.bg;
-        cx.strokeText(l, lx2, ly);
+        // The white halo behind a name is the costliest part to paint; leave it out while the map is moving.
+        if (!moving) {
+          cx.strokeStyle = K.bg;
+          cx.strokeText(l, lx2, ly);
+        }
         cx.fillStyle = o.kind === "sec" ? K.sub : K.ink;
         cx.fillText(l, lx2, ly);
       });
@@ -817,6 +846,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     }
   }
 
+  let moving = false;
   const redraw = () => {
     if (!raf) raf = win.requestAnimationFrame(draw);
   };
@@ -824,8 +854,15 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   /* ---------- zoom · move ---------- */
   const zoom = d3zoom<HTMLCanvasElement, unknown>()
     .scaleExtent([0.12, 8])
+    .on("start", () => {
+      moving = true;
+    })
     .on("zoom", (e: { transform: ZoomTransform }) => {
       T = e.transform;
+      redraw();
+    })
+    .on("end", () => {
+      moving = false;
       redraw();
     });
   const sel = select(cv).call(zoom).on("dblclick.zoom", null);
@@ -892,7 +929,15 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
 
   /* ---------- quiz results: level · accuracy (filled by the vault from its answer log) ---------- */
   let filt: Band | null = null;
+  const qzCache = new Map<MNode, QuizResult>();
   function qz(o: MNode): QuizResult {
+    const c = qzCache.get(o);
+    if (c) return c;
+    const v = qzRaw(o);
+    qzCache.set(o, v);
+    return v;
+  }
+  function qzRaw(o: MNode): QuizResult {
     if (o.kind !== "concept") return NOQUIZ;
     return (hooks.quizOf && hooks.quizOf(o.n.id)) || o.n.quiz || NOQUIZ;
   }
@@ -900,6 +945,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     return b === "top" ? K.ok : b === "hi" ? K.slate : b === "mid" ? K.gold : b === "lo" ? K.warn : K.bg;
   }
   function progress() {
+    qzCache.clear();
     const scope = focus.kind === "concept" ? focus.up || ROOT : focus;
     const cs: ConceptN[] = [];
     const walk = (x: MNode) => {
