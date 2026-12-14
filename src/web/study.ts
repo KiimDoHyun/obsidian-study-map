@@ -678,7 +678,7 @@ export class Study {
     // Make the next round ahead (6.1-2): at the `prefetchAt`-th question.
     if (round.i + 1 === S.prefetchAt) this.prefetch(random ? this.nextRandom(id) : id, diff);
     const lvText = cur.lv === "OX" ? "OX" : `Lv.${cur.lv} ${LEVELS[cur.lv]}`;
-    box.createEl("p", { cls: "qq", text: `이번 회차 ${round.i + 1}/${round.qs.length} · ${lvText}${cur.ref.startsWith("앱#") ? " · 앱에서 만든 문제" : ""}` });
+    box.createEl("p", { cls: "qq", text: `이번 회차 ${round.i + 1}/${round.qs.length} · ${lvText}` });
     box.createDiv({ cls: "qd", text: cur.q.replace(/<br>/g, "\n") });
     const finish = async (answer: string, shown: string) => {
       const slow = cur.lv === 5 || cur.lv === 2 || cur.lv === 4;
