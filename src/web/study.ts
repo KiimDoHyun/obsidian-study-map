@@ -131,7 +131,7 @@ async function askJson(sample: Sample, input: string, opts: SampleOpts): Promise
 }
 
 export type Diff = "easy" | "mid" | "hard";
-const DIFFS: { k: Diff; name: string; desc: string }[] = [
+export const DIFFS: { k: Diff; name: string; desc: string }[] = [
   { k: "easy", name: "쉬움", desc: "OX만" },
   { k: "mid", name: "중간", desc: "OX · 객관식 · 빈칸" },
   { k: "hard", name: "어려움", desc: "주관식 · 직접 설명까지" },
@@ -298,28 +298,12 @@ export class Study {
   /** The round being answered, and the next one made ahead (quiz spec 6.1-2). */
   private round: Round | null = null;
   private ahead: { id: string; diff: Diff; p: Promise<Round> } | null = null;
-  /** Chosen difficulty (kept for this browser when storage works). */
-  private diff: Diff | null = (() => {
-    try {
-      const v = window.localStorage.getItem("study-map-diff");
-      return v === "easy" || v === "mid" || v === "hard" ? v : null;
-    } catch {
-      return null;
-    }
-  })();
+  /** Difficulty of the running random study, chosen when "랜덤 공부" is pressed (quiz spec 2). */
+  randomDiff: Diff = "mid";
   /** Set by startRandom(): the next study view opened for this concept runs in random mode. */
   private randomFor: string | null = null;
   private randomOn = false;
   private open: (id: string) => void = () => undefined;
-
-  private setDiff(d: Diff) {
-    this.diff = d;
-    try {
-      window.localStorage.setItem("study-map-diff", d);
-    } catch {
-      // kept for this visit only
-    }
-  }
 
   setOpen(f: (id: string) => void) {
     this.open = f;
@@ -338,7 +322,12 @@ export class Study {
     return pool[pool.length - 1].id;
   }
 
-  startRandom(except?: string) {
+  startRandom(except?: string, diff?: Diff) {
+    if (diff) {
+      this.randomDiff = diff;
+      this.ahead = null;
+      this.round = null;
+    }
     const id = this.ahead && this.ahead.id !== except ? this.ahead.id : this.nextRandom(except);
     this.randomFor = id;
     this.open(id);
@@ -553,35 +542,14 @@ export class Study {
       el.empty();
       void this.renderQuiz(id, label, el, ctx);
     };
-    // 1) Difficulty first (quiz spec 2): 쉬움 · 중간 · 어려움.
-    if (!this.diff) {
-      el.createEl("p", { cls: "s", text: (random ? "랜덤 공부 · " : "") + "난이도를 고르면 5문제가 나와요. 나중에 위에서 바꿀 수 있어요." });
-      const pick = el.createDiv({ cls: "dpick" });
-      for (const d of DIFFS) {
-        const b = pick.createEl("button");
-        b.createEl("b", { text: d.name });
-        b.createSpan({ text: d.desc });
-        b.addEventListener("click", () => {
-          this.setDiff(d.k);
-          again();
-        });
-      }
-      return;
-    }
-    const diff = this.diff;
-    const seg = el.createDiv({ cls: "dseg", attr: { role: "group", "aria-label": "난이도" } });
-    for (const d of DIFFS) {
-      const b = seg.createEl("button", { text: d.name, cls: d.k === diff ? "on" : "", attr: { "aria-pressed": String(d.k === diff), title: d.desc } });
-      b.addEventListener("click", () => {
-        if (d.k === diff) return;
-        this.setDiff(d.k);
-        this.round = null;
-        again();
-      });
-    }
+    // Random study runs on the difficulty chosen with the "랜덤 공부" button; a concept's own study mixes every kind.
+    const diff: Diff = random ? this.randomDiff : "hard";
+    const dname = DIFFS.find((d) => d.k === diff);
     el.createEl("p", {
       cls: "s",
-      text: (random ? "랜덤 공부 · " : "") + `이 개념 ${st ? st.rounds : 0}회 · ${st ? st.n : 0}문제 · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"}`,
+      text:
+        (random && dname ? `랜덤 공부 · ${dname.name}(${dname.desc}) · ` : "") +
+        `이 개념 ${st ? st.rounds : 0}회 · ${st ? st.n : 0}문제 · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"}`,
     });
     const box = el.createDiv({ cls: "qz" });
     const msg = box.createEl("p", { cls: "s", text: "문제를 고르는 중…" });
@@ -642,10 +610,11 @@ export class Study {
           this.round = null;
           again();
         });
-        row.createEl("button", { cls: random ? "next" : "", text: "다른 개념 ›" }).addEventListener("click", () => {
-          this.round = null;
-          this.startRandom(id);
-        });
+        if (random)
+          row.createEl("button", { cls: "next", text: "다른 개념 ›" }).addEventListener("click", () => {
+            this.round = null;
+            this.startRandom(id);
+          });
         row.createEl("button", { text: "그만 풀기" }).addEventListener("click", stop);
       }
     };

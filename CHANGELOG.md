@@ -4,8 +4,8 @@ Each release's notes are taken from its section here by the release workflow.
 
 ## 0.4.1
 
-- Web app: pick a difficulty step first (쉬움 = OX, 중간 = OX · multiple choice · blanks, 어려움 = all), change it any time above the question.
-- Web app: at the end of a round, "같은 문제 다시 풀기", "이 개념 한 번 더", "다른 개념 ›" or stop.
+- Web app: "▶ 랜덤 공부" opens a menu to pick the difficulty of the whole random study (쉬움 = OX, 중간 = OX · multiple choice · blanks, 어려움 = all); every concept of that study uses it. A concept's own "공부하기" mixes every kind and asks nothing.
+- Web app: at the end of a round, "같은 문제 다시 풀기", "이 개념 한 번 더", "다른 개념 ›" (random study) or stop.
 - Web app: when making questions fails, the real reason from Claude is shown with "다시 시도"; a plain-text answer is read as JSON when the JSON call fails.
 - OX answers count toward answers, rounds and accuracy.
 
