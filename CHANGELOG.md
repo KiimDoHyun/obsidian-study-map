@@ -4,8 +4,10 @@ Each release's notes are taken from its section here by the release workflow.
 
 ## 0.3.9
 
+- Learning progress reads "레벨 n% · 풀어 본 개념 n/N · 평균 정답률 n%"; under 10% it keeps one decimal.
 - Accuracy filter chips are 30px tall (40px press area) and line up with their "정답률" label.
 - The home button reads "전체 지도" (back to the whole map, not a filter reset); it and "‹" are 32px tall with a 40px press area.
+- Web app: while saving, the line under the buttons reads "저장 중… 몇 분 걸려요", then "저장 중 n/7 · <step>".
 - Web app: "저장" button with a save icon; the last save time sits under the buttons.
 
 ## 0.3.8

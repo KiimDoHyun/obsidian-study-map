@@ -893,12 +893,15 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     walk(scope);
     const cells = cs.length + need;
     const passed = cs.reduce((a, c) => a + qz(c).lv - 1 + (qz(c).done ? 1 : 0), 0);
-    const pct = Math.round((100 * passed) / Math.max(1, cells * 5));
+    const raw = (100 * passed) / Math.max(1, cells * 5);
+    // Small numbers keep one decimal so a first level passed doesn't read as 0%.
+    const pct = raw > 0 && raw < 10 ? raw.toFixed(1) : String(Math.round(raw));
     const accs = cs.map((c) => qz(c).acc).filter((v): v is number => v != null);
     prog.empty();
     const bar = prog.createDiv({ cls: "pbar" });
-    bar.createDiv({ cls: "pfill" }).setCssStyles({ width: pct + "%" });
-    prog.createSpan({ cls: "ptxt", text: `${pct}%` + (accs.length ? ` · 평균 정답률 ${Math.round(accs.reduce((a, v) => a + v, 0) / accs.length)}%` : "") });
+    bar.createDiv({ cls: "pfill" }).setCssStyles({ width: raw + "%" });
+    const avg = accs.length ? ` · 평균 정답률 ${Math.round(accs.reduce((a, v) => a + v, 0) / accs.length)}%` : "";
+    prog.createSpan({ cls: "ptxt", text: `레벨 ${pct}% · 풀어 본 개념 ${accs.length}/${cs.length}${avg}` });
     chips.empty();
     for (const b of BANDS) {
       const n = cs.filter((x) => bandOf(qz(x).acc) === b.k).length;

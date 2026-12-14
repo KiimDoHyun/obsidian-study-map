@@ -45,6 +45,16 @@ function saveIcon(doc: Document): SVGSVGElement {
   return svg;
 }
 
+/** The steps the save task reports (sync-app skill, step 0), in order. */
+const STEPS = ["앱 기록 읽기", "볼트에 쓰기", "문제 검증", "커밋", "지도 데이터 갱신", "앱 갱신", "옮김 표시"];
+
+/** "저장 중 2/7 · 볼트에 쓰기" for a known step; just "저장 중… 몇 분 걸려요" before the first step is reported. */
+function runningText(step: string): string {
+  const i = STEPS.indexOf(step);
+  if (i >= 0) return `저장 중 ${i + 1}/${STEPS.length} · ${step}`;
+  return step ? `저장 중 · ${step}` : "저장 중… 몇 분 걸려요";
+}
+
 export function mountSync(
   el: HTMLElement,
   opts: { trigger: string; pending: () => number; db: Promise<StatusDb | null>; mcp: Promise<Mcp | null> },
@@ -84,7 +94,7 @@ export function mountSync(
         const msg = typeof d.message === "string" ? d.message : "";
         if (firedAt && new Date(at).getTime() < firedAt - 60000) return; // an older run than the one just started
         state = st;
-        if (st === "running") setInfo(`저장 중 · ${step}`, "run");
+        if (st === "running") setInfo(runningText(step), "run");
         else if (st === "done") setInfo(`저장됨 ${hhmm(at)}`, "ok");
         else if (st === "nothing") setInfo(`옮길 기록 없음 ${hhmm(at)}`);
         else if (st === "failed") setInfo(`저장 실패: ${msg || "이유 모름"}`, "bad");
@@ -112,11 +122,11 @@ export function mountSync(
       state = "firing";
       firedAt = Date.now();
       show();
-      setInfo("저장 시작하는 중…", "run");
+      setInfo("저장 중… 몇 분 걸려요", "run");
       try {
         await mcp.callTool(SERVER, "fire_trigger", { trigger_id: opts.trigger }, { cache: false });
         state = "running";
-        setInfo("저장 중 · 시작 (몇 분 걸려요)", "run");
+        setInfo("저장 중… 몇 분 걸려요", "run");
       } catch (e) {
         state = "";
         const err = e as McpError;
