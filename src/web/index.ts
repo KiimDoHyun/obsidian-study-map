@@ -17,18 +17,23 @@ export function mountStudyMap(root: HTMLElement, data: MapData, bank: Bank | nul
   const trigger = bank.app && bank.app.syncTrigger;
   const api = mountMap(root, data, {
     ...hooks,
-    toolbar: trigger && claude
-      ? (el) =>
-          mountSync(el, {
-            trigger,
-            pending: () => study.pending(),
-            db: claude.use("db").then((d) => (d || null) as StatusDb | null, () => null),
-            mcp: claude.use("mcp").then((m) => (m || null) as Mcp | null, () => null),
-          })
+    toolbar: claude
+      ? (el) => {
+          // "랜덤 공부" (quiz spec 6.1): a concept from all, fewer rounds first, opened on its study view.
+          el.createEl("button", { cls: "rndbtn", text: "▶ 랜덤 공부" }).addEventListener("click", () => study.startRandom());
+          if (trigger)
+            mountSync(el.createDiv(), {
+              trigger,
+              pending: () => study.pending(),
+              db: claude.use("db").then((d) => (d || null) as StatusDb | null, () => null),
+              mcp: claude.use("mcp").then((m) => (m || null) as Mcp | null, () => null),
+            });
+        }
       : undefined,
     quizOf: (id) => study.quizOf(id),
     study: { render: (id, el, ctx) => study.render(id, el, ctx) },
   });
   study.setOnChange(() => api.refresh());
+  study.setOpen((id) => api.openStudy(id));
   return api;
 }

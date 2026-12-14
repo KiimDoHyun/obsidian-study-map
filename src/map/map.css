@@ -108,7 +108,7 @@
 .sm-root #prog{flex:1 1 150px;display:flex;align-items:center;gap:8px;min-width:0}
 .sm-root .pbar{flex:1;max-width:220px;height:8px;border-radius:999px;background:var(--pale);overflow:hidden}
 .sm-root .pfill{height:100%;background:var(--ok)}
-.sm-root .ptxt{font-size:13px;color:var(--sub);white-space:nowrap}
+.sm-root .ptxt{font-size:13px;color:var(--sub)}
 .sm-root .rlab{flex:none;width:56px;font-size:12px;font-weight:600;color:var(--sub);line-height:30px}
 .sm-root #chips{flex-wrap:nowrap}
 .sm-root .chiplist{flex:1;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:5px 0;margin:-5px 0;scrollbar-width:none}
@@ -136,12 +136,6 @@
 .sm-root .stabs{display:flex;gap:6px;margin-bottom:8px}
 .sm-root .stabs button{min-height:40px;border:1px solid var(--rule);border-radius:999px;padding:0 14px;font-size:14px;font-weight:600;color:var(--sub)}
 .sm-root .stabs button.on{border-color:var(--slate);background:var(--slate);color:var(--bg)}
-.sm-root .ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:2px 0 6px}
-.sm-root .ladder div{border:1px solid var(--rule);border-radius:8px;padding:4px 2px;text-align:center;line-height:1.25}
-.sm-root .ladder b,.sm-root .ladder span{display:block;font-size:12px}
-.sm-root .ladder small{font-size:12px;color:var(--sub)}
-.sm-root .ladder .pass{background:var(--pale);color:var(--sub)}
-.sm-root .ladder .cur{border:2px solid var(--ink)}
 .sm-root .study .s{color:var(--sub);font-size:13px;margin:4px 0}
 .sm-root .qz{border:1px solid var(--rule);border-radius:10px;padding:10px 12px;margin-top:6px}
 .sm-root .qq{font-weight:600;margin:4px 0 6px}
@@ -158,14 +152,15 @@
 .sm-root .fb.bad{border-color:var(--warn)}
 .sm-root .fb.bad b{color:var(--warn)}
 .sm-root .fb.half b{color:var(--gold)}
-.sm-root .lvup{font-weight:600;color:var(--ok);margin-top:4px}
 .sm-root .qact{display:flex;gap:6px;margin-top:8px}
 .sm-root .chat{display:grid;gap:8px;margin:8px 0}
 .sm-root .chat .me{justify-self:end;max-width:85%;background:var(--pale);border-radius:10px;padding:6px 10px;white-space:pre-wrap}
 .sm-root .chat .ai{max-width:95%;border:1px solid var(--rule);border-radius:10px;padding:6px 10px;white-space:pre-wrap;font-size:15px;line-height:1.55}
 /* Web app: save to vault */
 .sm-root #learn{flex-wrap:wrap;row-gap:6px;min-height:40px}
-.sm-root #tools{flex:1 1 auto;display:flex;justify-content:flex-end}
+.sm-root #tools{flex:1 1 auto;display:flex;justify-content:flex-end;gap:8px;align-items:flex-start}
+.sm-root .rndbtn{position:relative;flex:none;min-height:30px;display:inline-flex;align-items:center;border:1px solid var(--slate);border-radius:8px;background:none;padding:0 10px;font-size:13px;font-weight:600;color:var(--slate)}
+.sm-root .rndbtn::after{content:"";position:absolute;top:-5px;bottom:-5px;left:0;right:0}
 .sm-root .sync{display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:0}
 .sm-root .syncbtns{display:flex;align-items:center;gap:6px}
 .sm-root .savebtn,.sm-root .rldbtn{position:relative;flex:none;min-height:30px;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--rule);border-radius:8px;background:none;padding:0 9px;font-size:13px;font-weight:600;color:var(--slate)}

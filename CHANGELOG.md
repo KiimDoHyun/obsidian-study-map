@@ -2,6 +2,13 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.4.0
+
+- Levels are question difficulty only: no level-up or level-down. Quiz results now carry answers counted (`n`), rounds (5 answers each) and accuracy of the latest answers.
+- Header progress: concepts with at least one round, and answers per concept on average.
+- Concept card: "n회 · m문제" instead of the level.
+- Web app: "▶ 랜덤 공부" picks a concept (fewer rounds first) and asks 5 questions of random difficulty, then moves to another concept. Questions are asked again (oldest first); new ones are made while a concept · difficulty has fewer than 3.
+
 ## 0.3.9
 
 - Learning progress reads "레벨 n% · 풀어 본 개념 n/N · 평균 정답률 n%"; under 10% it keeps one decimal.

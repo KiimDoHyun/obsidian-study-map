@@ -24,19 +24,19 @@ export interface GraphNode {
 }
 
 export interface QuizResult {
-  /** Current level 1~5. */
-  lv: number;
-  /** Average score of the recent answers at the current level, null if none. */
+  /** Level (difficulty) answers counted. */
+  n: number;
+  /** Rounds: one round = 5 answers on this concept. */
+  rounds: number;
+  /** Average score of the latest answers (any difficulty), null if none. */
   acc: number | null;
-  /** Level 5 passed. */
-  done: boolean;
   recent: { d: string; lv: number | string; s: number }[];
-  /** Every level answer (date, level, score), oldest first; used by the web app to recompute levels. */
+  /** Every level answer (date, difficulty, score), oldest first; used by the web app to recount. */
   hist?: { d: string; lv: number; s: number }[];
   /** Number of wrong or partly wrong answers in the log. */
   wrong: number;
   gichul: { n: number; ok: number };
-  /** True/false questions, counted apart from the levels. */
+  /** True/false questions, counted apart from the difficulty questions. */
   ox?: { n: number; ok: number };
 }
 
@@ -114,6 +114,8 @@ export interface MapApi {
   keys: () => { key: string; kind: string; name: string; id: string | null; up: string | null; d: number }[];
   branches: () => string[];
   go: (key: string) => void;
+  /** Web app: fly to a concept and open its card on the study view. */
+  openStudy: (conceptId: string) => void;
   /** Redraw after quiz results changed. */
   refresh: () => void;
   destroy: () => void;

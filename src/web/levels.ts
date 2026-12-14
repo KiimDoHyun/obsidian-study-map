@@ -1,15 +1,18 @@
-// Level rules for the web app. Same rules and numbers as the vault's 도구/퀴즈/quiz.py
+// Counting rules for the web app. Same rules and numbers as the vault's 도구/퀴즈/quiz.py stats()
 // (the numbers come from the vault's 도구/퀴즈/기준.md through bank.json).
 
 export interface QuizSpec {
-  window: number;
-  upAvg: number;
-  upMinTries: number;
-  upMinDays: number;
-  downAvg: number;
-  downMinTries: number;
+  /** Questions in one round (one concept). */
+  round: number;
+  /** Start making the next round when this question of the round is shown. */
+  prefetchAt: number;
   maxLevel: number;
-  reuseAfterDays: number;
+  /** Accuracy = average score of this many latest level answers. */
+  accWindow: number;
+  /** Make new questions while a concept · level has fewer verified ones than this. */
+  bankPerLevel: number;
+  /** Make new questions when every one was asked within this many days. */
+  reuseGapDays: number;
 }
 
 export interface LevelTry {
@@ -18,36 +21,15 @@ export interface LevelTry {
   s: number;
 }
 
-export interface LevelState {
-  lv: number;
+export interface CountState {
+  n: number;
+  rounds: number;
   acc: number | null;
-  done: boolean;
 }
 
-const avg = (xs: LevelTry[]) => xs.reduce((a, x) => a + x.s, 0) / xs.length;
-
-/** Replays level answers oldest first, exactly like quiz.py levels(). */
-export function computeLevel(tries: LevelTry[], S: QuizSpec): LevelState {
-  let lv = 1;
-  let win: LevelTry[] = [];
-  let done = false;
-  for (const t of tries) {
-    if (t.lv !== lv || done) continue;
-    win.push(t);
-    const last = win.slice(-S.window);
-    const a = avg(last);
-    const days = new Set(last.map((x) => x.d)).size;
-    if (win.length >= S.upMinTries && a >= S.upAvg && days >= S.upMinDays) {
-      if (lv >= S.maxLevel) done = true;
-      else {
-        lv += 1;
-        win = [];
-      }
-    } else if (win.length >= S.downMinTries && a <= S.downAvg && lv > 1) {
-      lv -= 1;
-      win = [];
-    }
-  }
-  const last = win.slice(-S.window);
-  return { lv, acc: last.length ? Math.floor(avg(last) + 0.5) : null, done };
+/** Answers counted, rounds of `spec.round`, accuracy of the latest `spec.accWindow` (rounded like quiz.py). */
+export function countTries(tries: LevelTry[], S: QuizSpec): CountState {
+  const last = tries.slice(-S.accWindow);
+  const acc = last.length ? Math.floor(last.reduce((a, x) => a + x.s, 0) / last.length + 0.5) : null;
+  return { n: tries.length, rounds: Math.floor(tries.length / S.round), acc };
 }

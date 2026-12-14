@@ -1,7 +1,7 @@
 // The web app's study view (concept card → 공부하기): practice questions with grading by Claude, and "ask Claude".
-// Rules: the vault's 도구/퀴즈/기준.md (2 levels, 3 question bank, 3.1 no guessing patterns, 6 web app).
+// Rules: the vault's 도구/퀴즈/기준.md (2 difficulty · rounds, 3 question bank, 3.1 no guessing patterns, 6 web app).
 import type { GraphNode, MapData, QuizResult, StudyContext } from "../map/types";
-import { computeLevel, type LevelTry, type QuizSpec } from "./levels";
+import { countTries, type LevelTry, type QuizSpec } from "./levels";
 import { clean } from "../map/text";
 
 /* ---------- platform (Claude artifact page) ---------- */
@@ -45,6 +45,7 @@ export interface BankQuestion {
   src: string;
   lastOk: string | null;
   lastResult: string | null;
+  lastAsked?: string | null;
 }
 export interface Bank {
   spec: QuizSpec;
@@ -65,7 +66,6 @@ interface Try {
 }
 
 const LEVELS = ["", "이름 고르기", "이름 쓰기", "빈칸 고르기", "빈칸 쓰기", "직접 설명"];
-const KIND = ["", "객관식", "주관식", "객관식", "주관식", "주관식"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const today = () => {
   const d = new Date();
@@ -87,7 +87,16 @@ const shuffle = <T,>(a: T[]) => {
   }
   return b;
 };
-const daysSince = (d: string) => (Date.now() - new Date(d + "T00:00:00").getTime()) / 86400000;
+const daysSince = (d: string) => (new Date(today() + "T00:00:00").getTime() - new Date(d + "T00:00:00").getTime()) / 86400000;
+const ansText = (q: BankQuestion) => q.answer;
+
+/** One round: one concept, `spec.round` questions of random difficulty (quiz spec 2). */
+interface Round {
+  id: string;
+  ox: boolean;
+  qs: BankQuestion[];
+  i: number;
+}
 
 export class Study {
   private sample: Sample | null = null;
@@ -146,12 +155,12 @@ export class Study {
     if (!mine.length) return base;
     const hist: LevelTry[] = [...((base && base.hist) || [])];
     for (const t of mine) if (typeof t.lv === "number") hist.push({ d: t.date, lv: t.lv, s: t.score });
-    const st = computeLevel(hist, this.bank.spec);
+    const st = countTries(hist, this.bank.spec);
     const ox = mine.filter((t) => t.lv === "OX");
     return {
-      lv: st.lv,
+      n: st.n,
+      rounds: st.rounds,
       acc: st.acc,
-      done: st.done,
       recent: hist.slice(-5),
       hist,
       wrong: ((base && base.wrong) || 0) + mine.filter((t) => t.result !== "○").length,
@@ -184,74 +193,138 @@ export class Study {
     return this.data.nodes.filter((x) => x.type === "개념" && x.id !== id && (x.path || "").startsWith(pre)).map((x) => x.label);
   }
 
-  /* ---------- picking ---------- */
-  private pick(id: string, lv: number | "OX"): BankQuestion | null {
+  /* ---------- picking (quiz spec 2: reuse questions) ---------- */
+  private lastAsked(q: BankQuestion) {
+    const mine = this.tries.filter((t) => t.q === q.ref).map((t) => t.date);
+    return [q.lastAsked || null, ...mine].filter((x): x is string => !!x).sort().pop() || null;
+  }
+
+  /** A question to ask again, or null when a new one should be made. */
+  private pick(id: string, lv: number | "OX", used: Set<string>, usedAns: Set<string>): BankQuestion | null {
+    const S = this.bank.spec;
     const all = [...this.bank.questions, ...this.gen].filter((q) => q.concept === id && q.lv === lv);
-    const lastOk = (q: BankQuestion) => {
-      const mine = this.tries.filter((t) => t.q === q.ref && t.result === "○").map((t) => t.date);
-      return [q.lastOk, ...mine].filter((x): x is string => !!x).sort().pop() || null;
-    };
-    const seen = (q: BankQuestion) => !!q.lastResult || this.tries.some((t) => t.q === q.ref);
+    if (all.length < S.bankPerLevel) return null;
+    const objective = lv === 1 || lv === 3;
     const ok = all.filter((q) => {
-      const d = lastOk(q);
-      return !d || daysSince(d) >= this.bank.spec.reuseAfterDays;
+      const d = this.lastAsked(q);
+      return (!d || daysSince(d) >= S.reuseGapDays) && !used.has(q.ref) && !(objective && usedAns.has(ansText(q)));
     });
-    ok.sort((a, b) => Number(seen(a)) - Number(seen(b)));
+    ok.sort((a, b) => (this.lastAsked(a) || "").localeCompare(this.lastAsked(b) || ""));
     return ok[0] || null;
   }
 
-  /* ---------- making a question in the app (6.1-2) ---------- */
-  private making = new Map<string, Promise<BankQuestion[]>>();
-
-  /** Questions of this concept · level that were never answered (the batch still to go). */
-  private unseen(id: string, lv: number | "OX", except?: BankQuestion) {
-    return [...this.bank.questions, ...this.gen].filter(
-      (q) => q.concept === id && q.lv === lv && q !== except && !q.lastResult && !this.tries.some((t) => t.q === q.ref),
-    ).length;
+  /** Any question of this concept · level not yet in this round (when making failed). */
+  private anyOf(id: string, lv: number | "OX", used: Set<string>) {
+    return [...this.bank.questions, ...this.gen].find((q) => q.concept === id && q.lv === lv && !used.has(q.ref)) || null;
   }
 
-  /** One batch (6.1-2 · 5): make `spec.batch`-ish questions in one call, verify them in one call. Shared while running. */
-  private makeBatch(id: string, lv: number | "OX", status: (t: string) => void = () => undefined): Promise<BankQuestion[]> {
-    const key = `${id}|${lv}`;
-    const running = this.making.get(key);
-    if (running) return running;
-    const p = this.make(id, lv, status).finally(() => this.making.delete(key));
-    this.making.set(key, p);
-    return p;
+  /** Plans one round: random difficulties, reuse what can be reused, make the rest in one call. */
+  private async plan(id: string, ox: boolean, status: (t: string) => void = () => undefined): Promise<Round> {
+    const S = this.bank.spec;
+    const lvs: (number | "OX")[] = Array.from({ length: S.round }, () => (ox ? "OX" : 1 + Math.floor(Math.random() * S.maxLevel)));
+    const used = new Set<string>();
+    const usedAns = new Set<string>();
+    const slots: (BankQuestion | null)[] = lvs.map((lv) => {
+      const q = this.pick(id, lv, used, usedAns);
+      if (q) {
+        used.add(q.ref);
+        if (lv === 1 || lv === 3) usedAns.add(ansText(q));
+      }
+      return q;
+    });
+    const missing = lvs.filter((_, i) => !slots[i]);
+    if (missing.length) {
+      let made: BankQuestion[] = [];
+      try {
+        made = await this.make(id, missing, status);
+      } catch (e) {
+        if (slots.every((x) => !x) && !missing.some((lv) => this.anyOf(id, lv, used))) throw e;
+      }
+      for (let i = 0; i < slots.length; i++) {
+        if (slots[i]) continue;
+        const k = made.findIndex((q) => q.lv === lvs[i] && !used.has(q.ref));
+        const q = k >= 0 ? made[k] : this.anyOf(id, lvs[i], used);
+        if (q) {
+          used.add(q.ref);
+          slots[i] = q;
+        }
+      }
+    }
+    const qs = slots.filter((x): x is BankQuestion => !!x);
+    if (!qs.length) throw new Error("낼 문제를 만들지 못했어요");
+    return { id, ox, qs, i: 0 };
   }
 
-  private async make(id: string, lv: number | "OX", status: (t: string) => void): Promise<BankQuestion[]> {
-    const COUNT = 5;
+  /** The round being answered, and the next one made ahead (quiz spec 6.1-2). */
+  private round: Round | null = null;
+  private ahead: { id: string; ox: boolean; p: Promise<Round> } | null = null;
+  /** Set by startRandom(): the next study view opened for this concept runs in random mode. */
+  private randomFor: string | null = null;
+  private randomOn = false;
+  private open: (id: string) => void = () => undefined;
+
+  setOpen(f: (id: string) => void) {
+    this.open = f;
+  }
+
+  /** Random study (quiz spec 2): over all concepts, fewer rounds first, never the same concept twice in a row. */
+  private nextRandom(except?: string) {
+    const cs = this.data.nodes.filter((x) => x.type === "개념");
+    const pool = cs.length > 1 ? cs.filter((x) => x.id !== except) : cs;
+    const w = pool.map((x) => 1 / (1 + ((this.quizOf(x.id) || { rounds: 0 }).rounds || 0)) ** 2);
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < pool.length; i++) {
+      r -= w[i];
+      if (r <= 0) return pool[i].id;
+    }
+    return pool[pool.length - 1].id;
+  }
+
+  startRandom(except?: string) {
+    const id = this.ahead && this.ahead.id !== except && this.randomOn ? this.ahead.id : this.nextRandom(except);
+    this.randomFor = id;
+    this.open(id);
+  }
+
+  private prefetch(id: string, ox: boolean) {
+    if (!this.sample || (this.ahead && this.ahead.id === id && this.ahead.ox === ox)) return;
+    const p = this.plan(id, ox);
+    p.catch(() => undefined);
+    this.ahead = { id, ox, p };
+  }
+
+  private async make(id: string, lvs: (number | "OX")[], status: (t: string) => void): Promise<BankQuestion[]> {
+    const COUNT = lvs.length;
     const sample = this.sample;
     if (!sample) throw new Error("이 화면에서는 Claude를 부를 수 없어요");
     const n = this.byId.get(id);
     const label = n ? n.label : id;
     const prev = [...this.bank.questions, ...this.gen].filter((q) => q.concept === id).map((q) => `${q.lv} · 정답 「${q.answer}」 · ${q.q.slice(0, 60)}`);
-    const rule =
-      lv === 1
-        ? "Lv.1 객관식 4지: 원문의 정의 · 설명(개념 이름은 ○○로 가림)을 주고 어떤 개념인지 고르게 하거나, 이 개념을 알아야 이웃 개념과 구별할 수 있는 문제. 정답이 개념 이름이 아닌 문제도 섞는다(이미 있는 문제의 정답이 개념 이름이면 이번에는 이웃 개념이 정답인 문제로)."
-        : lv === 2
-          ? "Lv.2 주관식: 원문의 정의 · 설명(개념 이름은 ○○로 가림)을 주고 개념 이름을 쓰게 함. 정답 = 개념 이름 원문 표기. 원문에 다른 표기가 있으면 허용 표기."
-          : lv === 3
-            ? "Lv.3 객관식 4지: 원문 문장 하나에서 시험에 나올 만한 핵심어(요건 · 효과 · 주체 · 숫자 · 구별 기준) 하나를 ( ____ )로 빼고 고르게 함. 보기는 원문에 있는 헷갈리기 쉬운 말. 조사 · 흔한 말은 빈칸으로 쓰지 않음."
-            : lv === 4
-              ? "Lv.4 주관식: Lv.3처럼 원문 문장의 핵심어를 ( ____ )로 빼고 직접 쓰게 함. 정답 원문 표기."
-              : lv === 5
-                ? "Lv.5 주관식: 「개념」을 설명해 보라고 함. 핵심요소 = 원문에서 이 개념을 설명하는 데 꼭 들어가야 할 요소 2~6개(원문 표기)."
-                : "OX: 원문 문장 하나를 그대로(정답 O) 또는 시험에 나올 만한 말 한 군데만 바꿔 분명히 틀리게(정답 X, 바뀐곳에 「원문 → 문제」)";
+    const RULE: Record<string, string> = {
+      "1": "Lv.1 객관식 4지: 원문의 정의 · 설명(개념 이름은 ○○로 가림)을 주고 어떤 개념인지 고르게 하거나, 이 개념을 알아야 이웃 개념과 구별할 수 있는 문제. 정답이 개념 이름이 아닌 문제도 섞는다(이미 있는 문제의 정답이 개념 이름이면 이번에는 이웃 개념이 정답인 문제로).",
+      "2": "Lv.2 주관식: 원문의 정의 · 설명(개념 이름은 ○○로 가림)을 주고 개념 이름을 쓰게 함. 정답 = 개념 이름 원문 표기. 원문에 다른 표기가 있으면 허용 표기.",
+      "3": "Lv.3 객관식 4지: 원문 문장 하나에서 시험에 나올 만한 핵심어(요건 · 효과 · 주체 · 숫자 · 구별 기준) 하나를 ( ____ )로 빼고 고르게 함. 보기는 원문에 있는 헷갈리기 쉬운 말. 조사 · 흔한 말은 빈칸으로 쓰지 않음.",
+      "4": "Lv.4 주관식: Lv.3처럼 원문 문장의 핵심어를 ( ____ )로 빼고 직접 쓰게 함. 정답 원문 표기.",
+      "5": "Lv.5 주관식: 「개념」을 설명해 보라고 함. 핵심요소 = 원문에서 이 개념을 설명하는 데 꼭 들어가야 할 요소 2~6개(원문 표기).",
+      OX: "OX: 원문 문장 하나를 그대로(정답 O) 또는 시험에 나올 만한 말 한 군데만 바꿔 분명히 틀리게(정답 X, 바뀐곳에 「원문 → 문제」)",
+    };
+    const rule = [...new Set(lvs.map(String))].map((k) => RULE[k]).join("\n");
+    const order = lvs.map((lv, i) => `${i + 1}번: ${lv === "OX" ? "OX" : "Lv." + lv}`).join(", ");
     const ask = [
       `너는 손해사정이론 공부 퀴즈 출제자다. 아래 [자료]에 있는 내용만으로 문제 ${COUNT}개를 만든다. 서로 다른 내용 · 다른 문장을 다루고, 정답이 한 패턴으로 몰리지 않게(같은 정답 글자는 2개까지, 객관식 정답이 개념 이름인 문제는 절반 이하, OX는 O · X를 섞음). 자료 밖 지식은 쓰지 않는다. 용어는 자료 표기 그대로(띄어쓰기 · 괄호까지).`,
       `개념: ${label}`,
-      `형식: ${rule}`,
+      `만들 문제 순서와 난이도: ${order}`,
+      `형식:\n${rule}`,
       "객관식이면 보기 4개는 모두 그럴듯해야 하고(같은 절의 이웃 개념 · 반대 개념 · 헷갈리는 요건), 정답은 하나뿐. 한 보기만 튀거나 정답만 길면 안 됨.",
       `같은 절의 다른 개념(보기 후보): ${this.neighbours(id).slice(0, 20).join(", ") || "없음"}`,
       `이미 있는 이 개념의 문제(겹치지 말 것, 같은 정답은 2개까지): ${prev.join(" / ") || "없음"}`,
-      '답은 JSON 하나만: {"문제들": [{"문제": "...", "보기": ["...","...","...","..."] (객관식만, 아니면 []), "정답": "정답 보기 글자 그대로 또는 주관식 정답 또는 O/X", "허용": [], "핵심요소": [] (Lv.5만), "바뀐곳": "" (OX X만), "근거쪽": "근거 문장이 있는 원문 노트 이름#그 문장 위 교재 제목(자료의 ## ~ ##### 제목 글자 그대로, 예: (2026-12-09) p23#③ 분산 및 다양화(diversification))"}, ...]}',
+      '답은 JSON 하나만(위 순서대로): {"문제들": [{"레벨": "1~5 숫자 또는 OX", "문제": "...", "보기": ["...","...","...","..."] (객관식만, 아니면 []), "정답": "정답 보기 글자 그대로 또는 주관식 정답 또는 O/X", "허용": [], "핵심요소": [] (Lv.5만), "바뀐곳": "" (OX X만), "근거쪽": "근거 문장이 있는 원문 노트 이름#그 문장 위 교재 제목(자료의 ## ~ ##### 제목 글자 그대로, 예: (2026-12-09) p23#③ 분산 및 다양화(diversification))"}, ...]}',
       "[자료]",
       this.context(id),
     ].join("\n");
-    const toQ = (v: unknown): BankQuestion => {
+    const toQ = (v: unknown, k: number): BankQuestion => {
       if (!isObj(v)) throw new Error("문제 형식이 아니에요");
+      const lv = lvs[k];
       const opts = strs(v["보기"]);
       const q: BankQuestion = {
         ref: `앱#A-${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`,
@@ -277,14 +350,14 @@ export class Study {
     };
     let reason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
-      status(attempt ? "검증에서 걸린 문제를 다시 만드는 중…" : `Claude가 원문으로 문제 ${COUNT}개를 만드는 중…`);
+      status(attempt ? "검증에서 걸린 문제를 다시 만드는 중…" : `Claude가 원문으로 문제 ${COUNT}개를 만드는 중… (조금 걸려요)`);
       const made: BankQuestion[] = [];
       try {
         const v = await sample.json(ask + (reason ? `\n\n[앞 묶음이 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false });
         const list = isObj(v) && Array.isArray(v["문제들"]) ? v["문제들"] : [];
-        for (const x of list) {
+        for (let k = 0; k < Math.min(list.length, lvs.length); k++) {
           try {
-            made.push(toQ(x));
+            made.push(toQ(list[k], k));
           } catch {
             // a malformed one is dropped; the rest of the batch still counts
           }
@@ -304,7 +377,7 @@ export class Study {
           "통과 조건: 정답이 자료와 맞음(표기 그대로) · 객관식은 정답이 하나뿐이고 다른 보기가 자료상 틀림 · 문제에 답이 드러나지 않음(정답 글자나 그 일부가 문제 문장에 남아 있으면 불통과) · 근거쪽이 「원문 노트 이름#교재 제목」이고 그 제목 아래에 근거 문장이 있음 · 내용을 몰라도 맞힐 수 있는 패턴(튀는 보기, 정답만 긴 보기)이 없음 · 빈칸은 핵심어 · OX X는 한 군데만 바뀌고 분명히 틀림 · Lv.5 핵심 요소가 자료의 요소. 묶음 전체에서 정답이 한 패턴으로 몰리면 몰린 문제를 불통과.",
           '답은 JSON 하나만: {"결과": [{"번호": 1, "통과": true/false, "이유": "..."}, ...]}',
           "[문제들]",
-          JSON.stringify(made.map((q, i) => ({ 번호: i + 1, 레벨: lv, 문제: q.q, 보기: q.opts, 정답: q.answer, 허용: q.allow, 핵심요소: q.keys, 바뀐곳: q.changed }))),
+          JSON.stringify(made.map((q, i) => ({ 번호: i + 1, 레벨: q.lv, 문제: q.q, 보기: q.opts, 정답: q.answer, 허용: q.allow, 핵심요소: q.keys, 바뀐곳: q.changed }))),
           "[자료]",
           this.context(id),
         ].join("\n"),
@@ -388,6 +461,10 @@ export class Study {
   render(id: string, el: HTMLElement, ctx: StudyContext) {
     const n = this.byId.get(id);
     const label = n ? n.label : id;
+    // Opened by "랜덤 공부" for this concept → random mode; opened from the card → this concept only.
+    if (this.randomFor === id) this.randomOn = true;
+    else if (this.round?.id !== id) this.randomOn = false;
+    this.randomFor = null;
     const tabs = el.createDiv({ cls: "stabs" });
     const body = el.createDiv({ cls: "sbody" });
     let mode: "quiz" | "ox" | "ask" = "quiz";
@@ -409,60 +486,71 @@ export class Study {
 
   private async renderQuiz(id: string, label: string, el: HTMLElement, ctx: StudyContext, ox: boolean) {
     await this.ready;
+    const S = this.bank.spec;
     const st = this.quizOf(id);
-    const lv: number | "OX" = ox ? "OX" : st ? st.lv : 1;
-    if (!ox) {
-      const ladder = el.createDiv({ cls: "ladder" });
-      for (let l = 1; l <= 5; l++) {
-        const c = ladder.createDiv({ cls: l < (st ? st.lv : 1) ? "pass" : l === lv ? "cur" : "" });
-        c.createEl("b", { text: `Lv.${l}` });
-        c.createSpan({ text: LEVELS[l] });
-        c.createEl("small", { text: KIND[l] });
-      }
-      el.createEl("p", { cls: "s", text: `지금 Lv.${lv} · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"} · 최근 ${this.bank.spec.window}문제 ${this.bank.spec.upAvg}% 이상(${this.bank.spec.upMinDays}일 이상)이면 다음 레벨` });
-    } else el.createEl("p", { cls: "s", text: "원문 문장이 그대로면 O, 한 군데 바뀌었으면 X. 레벨 · 정답률과 따로 세요." });
+    const random = this.randomOn && !ox;
+    el.createEl("p", {
+      cls: "s",
+      text:
+        (random ? "랜덤 공부 · 덜 푼 개념부터 골라요 · " : "") +
+        (ox
+          ? "원문 문장이 그대로면 O, 한 군데 바뀌었으면 X. 푼 수 · 정답률과 따로 세요."
+          : `이 개념 ${st ? st.rounds : 0}회 · ${st ? st.n : 0}문제 · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"} · 1회 = ${S.round}문제, 난이도는 섞여 나와요`),
+    });
     const box = el.createDiv({ cls: "qz" });
     const msg = box.createEl("p", { cls: "s", text: "문제를 고르는 중…" });
-    let q = this.pick(id, lv);
-    if (!q) {
+    // The round: keep going, or take the one made ahead, or plan a new one.
+    let R = this.round && this.round.id === id && this.round.ox === ox && this.round.i < this.round.qs.length ? this.round : null;
+    if (!R) {
       try {
-        await this.makeBatch(id, lv, (t) => msg.setText(t));
-        q = this.pick(id, lv);
+        const a = this.ahead && this.ahead.id === id && this.ahead.ox === ox ? this.ahead.p : null;
+        this.ahead = a ? null : this.ahead;
+        R = a ? await a.catch(() => this.plan(id, ox, (t) => msg.setText(t))) : await this.plan(id, ox, (t) => msg.setText(t));
       } catch (e) {
         msg.setText((e instanceof Error ? e.message : String(e)) + " · 채팅에서 「퀴즈 " + label + "」로 풀 수 있어요");
         return;
       }
-      if (!q) {
-        msg.setText("낼 문제가 없어요 · 채팅에서 「퀴즈 " + label + "」로 풀 수 있어요");
-        return;
-      }
+      this.round = R;
     }
     msg.remove();
-    const cur = q;
-    // Prefetch (6.1, 5.5): when this is the 3rd of a batch (2 or fewer left), make the next batch in the background.
-    if (this.unseen(id, lv, cur) <= 2 && this.sample) void this.makeBatch(id, lv).catch(() => undefined);
-    box.createEl("p", { cls: "qq", text: `${ox ? "OX" : `Lv.${lv} ${LEVELS[lv as number]}`}${cur.ref.startsWith("앱#") ? " · 앱에서 만든 문제" : ""}` });
+    const round = R;
+    const cur = round.qs[round.i];
+    // Make the next round ahead (6.1-2): at the `prefetchAt`-th question.
+    if (round.i + 1 === S.prefetchAt) {
+      const nextId = random ? this.nextRandom(id) : id;
+      this.prefetch(nextId, ox);
+    }
+    const lvText = cur.lv === "OX" ? "OX" : `Lv.${cur.lv} ${LEVELS[cur.lv]}`;
+    box.createEl("p", { cls: "qq", text: `이번 회차 ${round.i + 1}/${round.qs.length} · ${lvText}${cur.ref.startsWith("앱#") ? " · 앱에서 만든 문제" : ""}` });
     box.createDiv({ cls: "qd", text: cur.q.replace(/<br>/g, "\n") });
     const finish = async (answer: string, shown: string) => {
       const waiting = box.createEl("p", { cls: "s", text: cur.lv === 5 || cur.lv === 2 || cur.lv === 4 ? "Claude가 원문으로 채점하는 중…" : "" });
       const g = await this.grade(cur, answer);
       waiting.remove();
       const t = await this.record(cur, shown, g.score, g.memo);
+      round.i += 1;
       ctx.refresh();
       const fb = box.createDiv({ cls: "fb " + (t.result === "○" ? "good" : t.result === "△" ? "half" : "bad") });
       fb.createEl("b", { text: t.result === "○" ? "맞았어요" : t.result === "△" ? `일부 맞았어요 · ${t.score}점` : "틀렸어요" });
       fb.createDiv({ text: cur.lv === 5 ? `핵심 요소: ${cur.keys.join(" · ")}` : `정답: ${cur.answer}` });
       if (g.memo) fb.createDiv({ cls: "s", text: g.memo });
       if (cur.src) fb.createDiv({ cls: "cloc", text: `근거: ${clean(cur.src).replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, "")}` });
-      const after = this.quizOf(id);
-      if (!ox && after && st && after.lv !== st.lv) fb.createDiv({ cls: "lvup", text: `Lv.${st.lv} → Lv.${after.lv}` });
       const row = fb.createDiv({ cls: "qact" });
-      row.createEl("button", { cls: "next", text: "다음 문제 ›" }).addEventListener("click", () => {
+      const again = () => {
         el.empty();
         void this.renderQuiz(id, label, el, ctx, ox);
+      };
+      if (round.i < round.qs.length) row.createEl("button", { cls: "next", text: "다음 문제 ›" }).addEventListener("click", again);
+      else if (random) row.createEl("button", { cls: "next", text: "다음 개념 ›" }).addEventListener("click", () => this.startRandom(id));
+      else row.createEl("button", { cls: "next", text: `이 개념 ${S.round}문제 더 ›` }).addEventListener("click", again);
+      row.createEl("button", { text: "그만 풀기" }).addEventListener("click", () => {
+        this.randomOn = false;
+        ctx.back();
       });
-      row.createEl("button", { text: "그만 풀기" }).addEventListener("click", () => ctx.back());
-      fb.createDiv({ cls: "s", text: "그만 풀어도 푼 기록은 저장돼요. 「그만 풀기」를 누르면 「개념 설명」 카드로 돌아가요." });
+      if (round.i >= round.qs.length) {
+        const after = this.quizOf(id);
+        fb.createDiv({ cls: "s", text: `이번 회차 끝 · 이 개념 ${after ? after.rounds : 0}회 · ${after ? after.n : 0}문제` });
+      }
     };
     if (cur.lv === 1 || cur.lv === 3 || cur.lv === "OX") {
       const list = box.createDiv({ cls: "opts" });

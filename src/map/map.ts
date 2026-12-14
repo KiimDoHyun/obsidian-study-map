@@ -40,7 +40,6 @@ type View = "main" | "src" | "q" | "note" | "rev" | "wrong" | "study";
 interface PillOpts { bg?: string; fg?: string; bd?: string | null; w?: number; align?: "left" | "right" | "center"; dash?: boolean; pad?: number }
 
 const COLORS = ["bg", "ink", "sub", "rule", "pale", "red", "slate", "gray", "hi", "gold", "ok", "warn"] as const;
-const LEVELS = ["", "이름 고르기", "이름 쓰기", "빈칸 고르기", "빈칸 쓰기", "직접 설명"];
 type Band = "lo" | "mid" | "hi" | "top" | "none";
 const BANDS: { k: Band; label: string }[] = [
   { k: "lo", label: "30% 이하" },
@@ -50,7 +49,7 @@ const BANDS: { k: Band; label: string }[] = [
   { k: "none", label: "안 풀어 봄" },
 ];
 const bandOf = (acc: number | null | undefined): Band => (acc == null ? "none" : acc <= 30 ? "lo" : acc < 50 ? "mid" : acc < 80 ? "hi" : "top");
-const NOQUIZ: QuizResult = { lv: 1, acc: null, done: false, recent: [], wrong: 0, gichul: { n: 0, ok: 0 } };
+const NOQUIZ: QuizResult = { n: 0, rounds: 0, acc: null, recent: [], wrong: 0, gichul: { n: 0, ok: 0 } };
 type ColorName = (typeof COLORS)[number];
 const SAN = 'Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
 const SER = '"Noto Serif KR",Georgia,serif';
@@ -737,7 +736,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       const q = qz(o);
       const line = pop.createDiv({ cls: "mstat" });
       line.createSpan({ cls: "mpill b-" + bandOf(q.acc), text: q.acc == null ? "안 풀어 봄" : `정답률 ${q.acc}%` });
-      line.createSpan({ text: q.done ? "Lv.5 통과" : `Lv.${q.lv} ${LEVELS[q.lv] || ""}` });
+      if (q.n) line.createSpan({ cls: "mcnt", text: `${q.rounds}회 · ${q.n}문제` });
       if (q.recent.length) {
         const rec = line.createSpan({ cls: "mrec", attr: { "aria-label": "최근 풀이" } });
         for (const t of q.recent) rec.createSpan({ cls: t.s >= 100 ? "mok" : t.s > 0 ? "mhalf" : "mno", text: t.s >= 100 ? "○" : t.s > 0 ? "△" : "✕" });
@@ -884,24 +883,21 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   function progress() {
     const scope = focus.kind === "concept" ? focus.up || ROOT : focus;
     const cs: ConceptN[] = [];
-    let need = 0;
     const walk = (x: MNode) => {
       if (x.kind === "concept") cs.push(x);
-      if (x.kind === "need") need++;
       x.kids.forEach(walk);
     };
     walk(scope);
-    const cells = cs.length + need;
-    const passed = cs.reduce((a, c) => a + qz(c).lv - 1 + (qz(c).done ? 1 : 0), 0);
-    const raw = (100 * passed) / Math.max(1, cells * 5);
-    // Small numbers keep one decimal so a first level passed doesn't read as 0%.
-    const pct = raw > 0 && raw < 10 ? raw.toFixed(1) : String(Math.round(raw));
+    // Progress (quiz spec 2): concepts done at least one round (5 answers), and answers per concept on average.
+    const one = cs.filter((c) => qz(c).rounds >= 1).length;
+    const total = cs.reduce((a, c) => a + qz(c).n, 0);
+    const per = cs.length ? total / cs.length : 0;
     const accs = cs.map((c) => qz(c).acc).filter((v): v is number => v != null);
     prog.empty();
-    const bar = prog.createDiv({ cls: "pbar" });
-    bar.createDiv({ cls: "pfill" }).setCssStyles({ width: raw + "%" });
+    const bar = prog.createDiv({ cls: "pbar", attr: { "aria-label": `1회 이상 한 개념 ${one}/${cs.length}` } });
+    bar.createDiv({ cls: "pfill" }).setCssStyles({ width: (100 * one) / Math.max(1, cs.length) + "%" });
     const avg = accs.length ? ` · 평균 정답률 ${Math.round(accs.reduce((a, v) => a + v, 0) / accs.length)}%` : "";
-    prog.createSpan({ cls: "ptxt", text: `레벨 ${pct}% · 풀어 본 개념 ${accs.length}/${cs.length}${avg}` });
+    prog.createSpan({ cls: "ptxt", text: `1회 이상 ${one}/${cs.length}개념 · 개념당 평균 ${per.toFixed(1)}문제${avg}` });
     chips.empty();
     for (const b of BANDS) {
       const n = cs.filter((x) => bandOf(qz(x).acc) === b.k).length;
@@ -994,6 +990,12 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     keys: () => ALLN.map((o) => ({ key: o.key, kind: o.kind, name: nameOf(o), id: o.kind === "concept" ? o.n.id : null, up: o.up ? o.up.key : null, d: o.d })),
     branches: () => ROOT.kids.map((o) => o.key),
     go: (key) => fly(NODES.get(key) || ROOT, false),
+    openStudy: (id) => {
+      const o = [...NODES.values()].find((x) => x.kind === "concept" && x.n.id === id);
+      if (!o) return;
+      fly(o);
+      if (hooks.study) popRender("study");
+    },
     refresh: () => {
       progress();
       redraw();
