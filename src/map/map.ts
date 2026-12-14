@@ -888,13 +888,32 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     const cyw = (Math.max(...ys) + Math.min(...ys)) / 2;
     return zoomIdentity.translate(W / 2 - k * cxw, H / 2 - k * cyw).scale(k);
   }
+  /* A move that animates. While it runs, a size change (the header growing a line, say) must not snap the map:
+     the fit is redone softly when the move ends (user 2026-12-14: "전체 지도" jumped in one frame). */
+  let flying = false;
+  let refit = false;
+  function glide(t: ZoomTransform, ms: number) {
+    flying = true;
+    sel
+      .transition()
+      .duration(ms)
+      .ease(easeCubicOut)
+      .call((tr) => zoom.transform(tr, t))
+      .on("end interrupt", () => {
+        flying = false;
+        if (refit) {
+          refit = false;
+          glide(viewFor(focus), 200);
+        }
+      });
+  }
   function fly(o: MNode | undefined, notify = true) {
     if (!o) return;
     focus = o;
     HOOD = hood(o);
     const t = viewFor(o);
     if (still.matches) jump(t);
-    else sel.transition().duration(450).ease(easeCubicOut).call((tr) => zoom.transform(tr, t));
+    else glide(t, 450);
     crumbs();
     popRender();
     redraw();
@@ -1040,7 +1059,8 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     size();
     edges(bc);
     edges(chips);
-    jump(viewFor(focus));
+    if (flying) refit = true;
+    else jump(viewFor(focus));
   });
   ro.observe(stage);
   const mo = new MutationObserver(() => {

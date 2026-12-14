@@ -8,6 +8,7 @@ Each release's notes are taken from its section here by the release workflow.
 - Web app: at the end of a round, "같은 문제 다시 풀기", "이 개념 한 번 더", "다른 개념 ›" (random study) or stop.
 - Web app: when making questions fails, the real reason from Claude is shown with "다시 시도"; a plain-text answer is read as JSON when the JSON call fails.
 - The "한 단계 위로" button is a smaller 32px square with a centred chevron; slate when it can go up, dashed and grey at the top. "한 단계 위로" and "전체 지도" show a quick tooltip instead of the slow browser title.
+- Moves animate even when the header changes height on the way (e.g. "전체 지도" on a narrow screen used to jump in one frame).
 - Faster map drawing: opaque canvas, fonts set only when they change, wrapped labels kept between frames, quiz results looked up once per frame, tree lines fully off screen skipped, and label halos left out while the map is moving.
 - Breadcrumbs and accuracy filters also scroll sideways with a mouse wheel (down → right).
 - Breadcrumbs and accuracy filters fade at the edge that has more to scroll to.
