@@ -13,10 +13,12 @@
 .sm-root #up,.sm-root #home{height:44px;border:1px solid var(--rule);border-radius:10px;flex:none;font-size:13px;color:var(--sub);padding:0 10px}
 .sm-root #up{width:44px;font-size:22px;color:var(--ink);padding:0;display:grid;place-items:center}
 .sm-root #up:disabled{opacity:.35}
-.sm-root #bc{flex:1;display:flex;gap:4px;align-items:center;overflow-x:auto;white-space:nowrap;padding:2px 0 24px;margin-bottom:-22px}
+.sm-root #bc{flex:1;display:flex;gap:2px;align-items:center;overflow-x:auto;white-space:nowrap;padding:2px 0 24px;margin-bottom:-22px;scrollbar-width:none}
+.sm-root #bc::-webkit-scrollbar{display:none}
 .sm-root #top .row:first-child{overflow:hidden}
-.sm-root #bc button{flex:none;min-height:40px;padding:0 10px;border:1px solid var(--rule);border-radius:999px;font-size:14px;color:var(--slate);max-width:60vw;overflow:hidden;text-overflow:ellipsis}
-.sm-root #bc button.cur{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.sm-root #bc button{flex:none;min-height:40px;padding:0 4px;border:0;border-radius:6px;background:none;box-shadow:none;font-size:14px;color:var(--slate);max-width:60vw;overflow:hidden;text-overflow:ellipsis}
+.sm-root #bc button:hover{text-decoration:underline}
+.sm-root #bc button.cur{color:var(--ink);font-weight:600;font-size:15px;text-decoration:none;cursor:default}
 .sm-root #bc i{flex:none;font-style:normal;color:var(--sub);font-size:13px}
 .sm-root #stage{position:relative;flex:1}
 .sm-root #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}

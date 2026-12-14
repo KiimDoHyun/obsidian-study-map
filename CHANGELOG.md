@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.7
+
+- Breadcrumbs are plain text links joined by "›" instead of pill buttons; the current place is bold.
+
 ## 0.3.6
 
 - The card title reads "<view> - <concept>" (for example "개념 설명 - 1 보험과 리스크 관리"), with the place (PART › CHAPTER · page) in small type under it.
