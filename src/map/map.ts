@@ -912,7 +912,16 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
         redraw();
       });
     }
+    edges(chips);
   }
+
+  /** Rows that scroll sideways fade at the edge that has more to see (quiz spec · user 2026-12-14). */
+  function edges(el: HTMLElement) {
+    const more = el.scrollWidth - el.clientWidth > 2;
+    el.classList.toggle("fl", more && el.scrollLeft > 2);
+    el.classList.toggle("fr", more && el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }
+  for (const el of [bc, chips]) el.addEventListener("scroll", () => edges(el), { passive: true });
 
   /* ---------- breadcrumbs · tools ---------- */
   function crumbs() {
@@ -927,6 +936,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       b.addEventListener("click", () => fly(x));
     });
     bc.scrollLeft = bc.scrollWidth;
+    edges(bc);
     upBtn.disabled = !focus.up;
   }
   function hint() {
@@ -952,6 +962,8 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   }
   const ro = new ResizeObserver(() => {
     size();
+    edges(bc);
+    edges(chips);
     jump(viewFor(focus));
   });
   ro.observe(stage);
