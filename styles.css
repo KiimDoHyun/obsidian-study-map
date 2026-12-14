@@ -2,8 +2,8 @@
 /* Study Map: map styles. One file for both hosts (Obsidian plugin and the vault web page).
    Colors are CSS variables on .sm-root; .theme-dark on an ancestor switches to the dark values. */
 .sm-root{position:relative;display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-interface,Pretendard),"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
-.sm-root{--bg:#ffffff;--ink:#121212;--sub:#5a6670;--rule:#d5dee3;--pale:#eef3f5;--red:#e3120b;--slate:#2e6f8e;--gray:#8a96a0;--hi:#fff3c4;--gold:#9a6a00;color-scheme:light}
-.theme-dark .sm-root{--bg:#10191e;--ink:#e9eef1;--sub:#9fb0ba;--rule:#2c3b44;--pale:#18252c;--red:#ff5a4e;--slate:#6fb3d3;--gray:#7d8d97;--hi:#4a3f12;--gold:#e0a92a;color-scheme:dark}
+.sm-root{--bg:#ffffff;--ink:#121212;--sub:#5a6670;--rule:#d5dee3;--pale:#eef3f5;--red:#e3120b;--slate:#2e6f8e;--gray:#8a96a0;--hi:#fff3c4;--gold:#9a6a00;--ok:#2f8a3e;--warn:#c2410c;color-scheme:light}
+.theme-dark .sm-root{--bg:#10191e;--ink:#e9eef1;--sub:#9fb0ba;--rule:#2c3b44;--pale:#18252c;--red:#ff5a4e;--slate:#6fb3d3;--gray:#7d8d97;--hi:#4a3f12;--gold:#e0a92a;--ok:#5cc46f;--warn:#ff8a4c;color-scheme:dark}
 .sm-root *{box-sizing:border-box;min-width:0}
 .sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",Georgia,serif;font-weight:600;line-height:1.2;margin:0}
 .sm-root button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
@@ -104,6 +104,27 @@
 .sm-root .ans{font-size:14px;margin-top:6px}
 .sm-root .ans>summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--slate);font-weight:600}
 .sm-root .pill{display:inline-block;border-radius:999px;padding:1px 9px;background:var(--hi);font-size:13px}
+/* Quiz results: progress, accuracy filter, card status line */
+.sm-root #prog{flex:1;display:flex;align-items:center;gap:8px;min-width:0}
+.sm-root .pbar{flex:1;max-width:220px;height:8px;border-radius:999px;background:var(--pale);overflow:hidden}
+.sm-root .pfill{height:100%;background:var(--ok)}
+.sm-root .ptxt{font-size:13px;color:var(--sub);white-space:nowrap}
+.sm-root #chips{overflow-x:auto;flex-wrap:nowrap}
+.sm-root .chip{flex:none;min-height:40px;border:1px solid var(--rule);border-radius:999px;padding:0 10px;font-size:13px;color:var(--sub);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.sm-root .chip[aria-pressed=true]{border-color:var(--ink);color:var(--ink);font-weight:600}
+.sm-root .chip i{display:inline-block;width:10px;height:10px;border-radius:50%}
+.sm-root .b-top{background:var(--ok)}
+.sm-root .b-hi{background:var(--slate)}
+.sm-root .b-mid{background:var(--gold)}
+.sm-root .b-lo{background:var(--warn)}
+.sm-root .b-none{background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--slate)}
+.sm-root .mstat{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:10px 16px 0;font-size:14px}
+.sm-root .mpill{font-size:12px;border-radius:999px;padding:1px 9px;color:var(--bg);font-weight:600}
+.sm-root .mpill.b-none{color:var(--slate)}
+.sm-root .mrec{display:inline-flex;gap:3px;font-weight:600}
+.sm-root .mok{color:var(--ok)}
+.sm-root .mno{color:var(--warn)}
+.sm-root .mhalf{color:var(--gold)}
 /* Plugin only: seat the map inside an Obsidian view. */
 .workspace-leaf-content[data-type="study-map"] .view-content{padding:0;overflow:hidden}
 .sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",var(--font-text,Georgia),serif}

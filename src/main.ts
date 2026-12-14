@@ -16,7 +16,7 @@ interface Settings {
 }
 const DEFAULTS: Settings = {
   dataPath: "도구/그래프/지도 데이터.json",
-  wrongPath: "퀴즈/오답노트.md",
+  wrongPath: "퀴즈/풀이 기록.md",
   openIn: "tab",
 };
 
@@ -181,40 +181,40 @@ class StudyMapView extends ItemView {
     this.bindLinks(el, f.path);
   }
 
-  /** Draws only the rows of the wrong-answer note that mention this concept. */
+  /** Draws this concept's wrong or partly wrong answers (✕ · △ rows) from the answer log table. */
   async renderWrong(id: string, el: HTMLElement) {
     el.empty();
     const f = this.app.vault.getAbstractFileByPath(normalizePath(this.plugin.settings.wrongPath));
     if (!(f instanceof TFile)) {
-      el.createDiv({ cls: "sm-empty", text: "오답노트가 없어요" });
+      el.createDiv({ cls: "sm-empty", text: "풀이 기록이 없어요" });
       return;
     }
     const lines = (await this.app.vault.cachedRead(f)).split("\n");
-    const out: string[] = [];
+    const isRow = (l: string) => /^\|.*\|\s*$/.test(l);
+    const cells = (l: string) =>
+      l.trim().slice(1, -1).replace(/\\\|/g, "\u0000").split("|").map((c) => c.split("\u0000").join("|").trim());
     let head: string[] = [];
-    const hit = (l: string) => l.includes(`[[${id}]]`) || l.includes(`[[${id}|`) || l.includes(`[[${id}#`);
+    const out: string[] = [];
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      if (/^\|.*\|\s*$/.test(l) && /^\|\s*:?-{2,}/.test(lines[i + 1] || "")) {
+      if (isRow(l) && /^\|\s*:?-{2,}/.test(lines[i + 1] || "")) {
         head = [l, lines[i + 1]];
         i++;
         continue;
       }
-      if (!hit(l)) continue;
-      if (l.startsWith("|")) {
-        if (head.length) {
-          out.push("", ...head);
-          head = [];
-        }
-        out.push(l);
-      } else out.push("", l);
+      if (!isRow(l) || !head.length) continue;
+      const c = cells(l);
+      const concept = c[2] || "";
+      const result = c[6] || "";
+      const mine = concept.includes(`[[${id}]]`) || concept.includes(`[[${id}|`) || concept.includes(`[[${id}#`);
+      if (mine && (result === "✕" || result === "△")) out.push(l);
     }
     if (!out.length) {
-      el.createDiv({ cls: "sm-empty", text: "이 개념의 오답 기록이 없어요" });
+      el.createDiv({ cls: "sm-empty", text: "이 개념은 틀린 문제가 없어요" });
       return;
     }
     el.addClass("markdown-rendered");
-    await MarkdownRenderer.render(this.app, out.join("\n"), el, f.path, this.notes);
+    await MarkdownRenderer.render(this.app, [...head, ...out.reverse()].join("\n"), el, f.path, this.notes);
     this.bindLinks(el, f.path);
   }
 
@@ -244,8 +244,8 @@ class StudyMapSettings extends PluginSettingTab {
         control: { type: "file", key: "dataPath", defaultValue: DEFAULTS.dataPath, filter: (f) => f.extension === "json" },
       },
       {
-        name: "오답노트",
-        desc: "카드의 「오답」에서 읽을 노트",
+        name: "풀이 기록",
+        desc: "카드의 「오답」에서 틀린 줄(✕ · △)을 모아 볼 퀴즈 풀이 기록 노트",
         control: { type: "file", key: "wrongPath", defaultValue: DEFAULTS.wrongPath, filter: (f) => f.extension === "md" },
       },
       {

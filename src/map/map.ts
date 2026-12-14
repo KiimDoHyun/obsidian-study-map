@@ -3,7 +3,7 @@
 // (built as dist/study-map.web.js, which also defines the small Obsidian DOM helpers it uses).
 import { easeCubicOut, group, select, zoom as d3zoom, zoomIdentity } from "d3";
 import type { ZoomTransform } from "d3";
-import type { Branch, GraphNode, MapApi, MapData, MapHooks, TocChapter, TocSection } from "./types";
+import type { Branch, GraphNode, MapApi, MapData, MapHooks, QuizResult, TocChapter, TocSection } from "./types";
 import { clean, mdTable, srcText } from "./text";
 
 interface Base {
@@ -39,7 +39,18 @@ type Hit =
 type View = "main" | "src" | "q" | "note" | "rev" | "wrong";
 interface PillOpts { bg?: string; fg?: string; bd?: string | null; w?: number; align?: "left" | "right" | "center"; dash?: boolean; pad?: number }
 
-const COLORS = ["bg", "ink", "sub", "rule", "pale", "red", "slate", "gray", "hi", "gold"] as const;
+const COLORS = ["bg", "ink", "sub", "rule", "pale", "red", "slate", "gray", "hi", "gold", "ok", "warn"] as const;
+const LEVELS = ["", "이름 고르기", "이름 쓰기", "빈칸 고르기", "빈칸 쓰기", "직접 설명"];
+type Band = "lo" | "mid" | "hi" | "top" | "none";
+const BANDS: { k: Band; label: string }[] = [
+  { k: "lo", label: "30% 이하" },
+  { k: "mid", label: "31~49%" },
+  { k: "hi", label: "50~79%" },
+  { k: "top", label: "80% 이상" },
+  { k: "none", label: "안 풀어 봄" },
+];
+const bandOf = (acc: number | null | undefined): Band => (acc == null ? "none" : acc <= 30 ? "lo" : acc < 50 ? "mid" : acc < 80 ? "hi" : "top");
+const NOQUIZ: QuizResult = { lv: 1, acc: null, done: false, recent: [], wrong: 0, gichul: { n: 0, ok: 0 } };
 type ColorName = (typeof COLORS)[number];
 const SAN = 'Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
 const SER = '"Noto Serif KR",Georgia,serif';
@@ -60,7 +71,10 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const upBtn = row1.createEl("button", { text: "‹", attr: { id: "up", "aria-label": "한 단계 위로" } });
   const bc = row1.createEl("nav", { attr: { id: "bc", "aria-label": "지나온 단계" } });
   const homeBtn = row1.createEl("button", { text: "전체", attr: { id: "home", "aria-label": "전체 보기" } });
-  const hideBtn = top.createDiv({ cls: "row" }).createEl("button", { cls: "tg", text: "이름 가리기", attr: { id: "hide", "aria-pressed": "false" } });
+  const row2 = top.createDiv({ cls: "row" });
+  const hideBtn = row2.createEl("button", { cls: "tg", text: "이름 가리기", attr: { id: "hide", "aria-pressed": "false" } });
+  const prog = row2.createDiv({ attr: { id: "prog" } });
+  const chips = top.createDiv({ cls: "row", attr: { id: "chips", role: "group", "aria-label": "정답률로 거르기" } });
   const stage = root.createDiv({ attr: { id: "stage" } });
   const cv = stage.createEl("canvas", { attr: { id: "cv", "aria-label": "보험계약 개념 연결 그래프. 개념을 누르면 확대되고 이어진 개념이 강조됨" } });
   const hintEl = stage.createDiv({ attr: { id: "hint" } });
@@ -417,7 +431,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       const x = sx(o);
       const y = sy(o);
       if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
-      const on = !dim || HOOD.has(o);
+      const on = (!dim || HOOD.has(o)) && (!filt || o.kind !== "concept" || bandOf(qz(o).acc) === filt);
       const r = on ? nodeR(o) : 3;
       cx.globalAlpha = on ? 1 : 0.22;
       cx.beginPath();
@@ -431,10 +445,11 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
         cx.stroke();
         cx.setLineDash([]);
       } else {
-        cx.fillStyle = o.kind === "concept" ? K.slate : o.kind === "sec" ? K.bg : K.ink;
+        const b = o.kind === "concept" ? bandOf(qz(o).acc) : null;
+        cx.fillStyle = b ? (b === "none" ? K.bg : bandColor(b)) : o.kind === "sec" ? K.bg : K.ink;
         cx.fill();
-        cx.strokeStyle = o.kind === "sec" ? K.ink : exam(o) ? K.gold : K.bg;
-        cx.lineWidth = exam(o) ? 2 : 1.2;
+        cx.strokeStyle = b === "none" ? K.slate : o.kind === "sec" ? K.ink : exam(o) ? K.gold : K.bg;
+        cx.lineWidth = b === "none" ? 1.6 : exam(o) ? 2 : 1.2;
         cx.stroke();
       }
       if (o === focus) {
@@ -635,7 +650,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       if (pages) viewButton(pf, "src", `원문 ${pages}`);
       if (HK && revs) viewButton(pf, "rev", `복습 ${revs}`);
       if (qs) viewButton(pf, "q", `문제 ${qs}`);
-      if (HK && n.wrong) viewButton(pf, "wrong", `오답 ${n.wrong}`);
+      if (HK && qz(o).wrong) viewButton(pf, "wrong", `오답 ${qz(o).wrong}`);
     }
 
     if (sub && HK) renderVaultNotes(o);
@@ -713,6 +728,17 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     const cn = conns(o);
     const cnt = (k: string) => cn.filter((c) => c[1] === k).length;
     if (n.abstract) pop.createEl("p", { cls: "one", text: clean(n.abstract) });
+    {
+      const q = qz(o);
+      const line = pop.createDiv({ cls: "mstat" });
+      line.createSpan({ cls: "mpill b-" + bandOf(q.acc), text: q.acc == null ? "안 풀어 봄" : `정답률 ${q.acc}%` });
+      line.createSpan({ text: q.done ? "Lv.5 통과" : `Lv.${q.lv} ${LEVELS[q.lv] || ""}` });
+      if (q.recent.length) {
+        const rec = line.createSpan({ cls: "mrec", attr: { "aria-label": "최근 풀이" } });
+        for (const t of q.recent) rec.createSpan({ cls: t.s >= 100 ? "mok" : t.s > 0 ? "mhalf" : "mno", text: t.s >= 100 ? "○" : t.s > 0 ? "△" : "✕" });
+      }
+      if (q.gichul.n) line.createSpan({ cls: "cloc", text: `기출 퀴즈 ${q.gichul.ok}/${q.gichul.n}` });
+    }
     const st = pop.createDiv({ cls: "st" });
     const stat = (v: number, label: string, cls = "") => {
       const d = st.createDiv({ cls });
@@ -853,8 +879,49 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     fly(h.o);
   });
 
+  /* ---------- quiz results: level · accuracy (filled by the vault from its answer log) ---------- */
+  let filt: Band | null = null;
+  function qz(o: MNode): QuizResult {
+    return (o.kind === "concept" && o.n.quiz) || NOQUIZ;
+  }
+  function bandColor(b: Band) {
+    return b === "top" ? K.ok : b === "hi" ? K.slate : b === "mid" ? K.gold : b === "lo" ? K.warn : K.bg;
+  }
+  function progress() {
+    const scope = focus.kind === "concept" ? focus.up || ROOT : focus;
+    const cs: ConceptN[] = [];
+    let need = 0;
+    const walk = (x: MNode) => {
+      if (x.kind === "concept") cs.push(x);
+      if (x.kind === "need") need++;
+      x.kids.forEach(walk);
+    };
+    walk(scope);
+    const cells = cs.length + need;
+    const passed = cs.reduce((a, c) => a + qz(c).lv - 1 + (qz(c).done ? 1 : 0), 0);
+    const pct = Math.round((100 * passed) / Math.max(1, cells * 5));
+    const accs = cs.map((c) => qz(c).acc).filter((v): v is number => v != null);
+    prog.empty();
+    const bar = prog.createDiv({ cls: "pbar" });
+    bar.createDiv({ cls: "pfill" }).setCssStyles({ width: pct + "%" });
+    prog.createSpan({ cls: "ptxt", text: `진행 ${pct}%` + (accs.length ? ` · 평균 정답률 ${Math.round(accs.reduce((a, v) => a + v, 0) / accs.length)}%` : "") });
+    chips.empty();
+    for (const b of BANDS) {
+      const n = cs.filter((x) => bandOf(qz(x).acc) === b.k).length;
+      const btn = chips.createEl("button", { cls: "chip", attr: { "aria-pressed": String(filt === b.k), "data-band": b.k } });
+      btn.createEl("i", { cls: "b-" + b.k });
+      btn.appendText(`${b.label} ${n}`);
+      btn.addEventListener("click", () => {
+        filt = filt === b.k ? null : b.k;
+        progress();
+        redraw();
+      });
+    }
+  }
+
   /* ---------- breadcrumbs · tools ---------- */
   function crumbs() {
+    progress();
     const path: MNode[] = [];
     for (let x: MNode | null = focus; x; x = x.up) path.unshift(x);
     bc.empty();
@@ -929,6 +996,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       cardView: popView,
       crumbs: Array.from(bc.querySelectorAll("button")).map((b) => b.textContent || ""),
       hide: hideOn,
+      filter: filt,
       k: T.k,
     }),
     pos: (key) => {

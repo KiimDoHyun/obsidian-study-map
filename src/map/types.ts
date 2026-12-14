@@ -19,7 +19,21 @@ export interface GraphNode {
   q?: string;
   answer?: string;
   book?: string | boolean;
-  wrong?: number;
+  /** Quiz results for a concept, computed by the vault from its answer log. */
+  quiz?: QuizResult;
+}
+
+export interface QuizResult {
+  /** Current level 1~5. */
+  lv: number;
+  /** Average score of the recent answers at the current level, null if none. */
+  acc: number | null;
+  /** Level 5 passed. */
+  done: boolean;
+  recent: { d: string; lv: number | string; s: number }[];
+  /** Number of wrong or partly wrong answers in the log. */
+  wrong: number;
+  gichul: { n: number; ok: number };
 }
 
 export interface GraphEdge { s: string; t: string; k: string }
@@ -59,7 +73,7 @@ export interface MapHooks {
   save?: (key: string, value: string) => void;
   /** Obsidian only: draw a vault note inside the card. */
   renderNote?: (id: string, el: HTMLElement) => Promise<void>;
-  /** Obsidian only: draw this concept's rows from the wrong-answer note. */
+  /** Obsidian only: draw this concept's wrong answers from the quiz answer log. */
   renderWrong?: (id: string, el: HTMLElement) => Promise<void>;
   /** Obsidian only: open a vault note. */
   openNote?: (id: string) => Promise<void>;
@@ -72,6 +86,7 @@ export interface MapState {
   cardView: string;
   crumbs: string[];
   hide: boolean;
+  filter: string | null;
   k: number;
 }
 

@@ -2,6 +2,12 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.2.0
+
+- Shows quiz results from the data file: concept nodes are colored by recent accuracy, a progress bar shows how far the current branch is, and five buttons filter concepts by accuracy (30% or less, 31–49%, 50–79%, 80% or more, not tried yet).
+- The concept card has a "my study" line: accuracy, current level (1–5), recent answers and past-exam results.
+- "Wrong answers" in the card now lists the concept's wrong or partly wrong rows from the quiz answer log (default `퀴즈/풀이 기록.md`).
+
 ## 0.1.3
 
 - The map is now written in TypeScript (`src/map/`) and builds its page with DOM methods only (no `innerHTML`).
