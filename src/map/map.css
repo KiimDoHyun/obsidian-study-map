@@ -186,10 +186,22 @@
 .sm-root .rndbtn.on{background:var(--slate);color:var(--bg)}
 .sm-root .rndmenu .rndgo{border-color:var(--slate)}
 .sm-root .rndmenu .rndgo b{color:var(--slate)}
-/* Loading: a small spinning ring before the text (making questions, grading, saving). */
+/* Loading: a spinning ring before the text and dots after it (. .. ...) while making questions, grading, saving. */
 .sm-root .load::before,.sm-root .syncinfo.run::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;border:2px solid var(--rule);border-top-color:var(--slate);border-radius:50%;animation:sm-spin .8s linear infinite}
+.sm-root .load::after,.sm-root .syncinfo.run::after{content:"...";display:inline-block;width:0;overflow:hidden;vertical-align:bottom;animation:sm-dots 1.2s steps(4,end) infinite}
 @keyframes sm-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.sm-root .load::before,.sm-root .syncinfo.run::before{animation-duration:2.4s}}
+@keyframes sm-dots{to{width:1.25em}}
+@media (prefers-reduced-motion:reduce){.sm-root .load::before,.sm-root .syncinfo.run::before{animation-duration:2.4s}.sm-root .load::after,.sm-root .syncinfo.run::after{animation:none;width:auto}}
+/* A failure: a short line; pressing it (⌄) unfolds the reason. */
+.sm-root .errd{margin:2px 0}
+.sm-root .errd summary{position:relative;list-style:none;cursor:pointer;color:var(--warn);font-weight:600;min-height:30px;display:inline-flex;align-items:center;gap:4px}
+.sm-root .errd summary::-webkit-details-marker{display:none}
+.sm-root .errd summary::before{content:"⌄";order:1;font-size:14px;line-height:1;transform:translateY(-2px)}
+.sm-root .errd[open] summary::before{transform:rotate(180deg) translateY(-2px)}
+.sm-root .errd summary::after{content:"";position:absolute;top:-5px;bottom:-5px;left:0;right:0}
+.sm-root .errd .s{white-space:normal;color:var(--sub);font-size:13px;margin:4px 0 0}
+.sm-root .syncinfo .errd summary{font-size:12px}
+.sm-root .syncinfo:has(.errd){overflow:visible;white-space:normal}
 /* Random study panel: its own window over the map (not the concept card). */
 .sm-root .rpanel{position:absolute;left:10px;right:10px;bottom:calc(10px + var(--dock,0px));z-index:7;max-width:540px;max-height:calc(100% - 20px);overflow:auto;overscroll-behavior:contain;background:var(--bg);border:2px solid var(--slate);border-radius:14px;box-shadow:0 10px 30px rgb(0 0 0/.2)}
 .sm-root .rpanel[hidden]{display:none}

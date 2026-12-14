@@ -48,11 +48,11 @@ function saveIcon(doc: Document): SVGSVGElement {
 /** The steps the save task reports (sync-app skill, step 0), in order. */
 const STEPS = ["앱 기록 읽기", "볼트에 쓰기", "문제 검증", "커밋", "지도 데이터 갱신", "앱 갱신", "옮김 표시"];
 
-/** "저장 중 2/7 · 볼트에 쓰기" for a known step; just "저장 중… 몇 분 걸려요" before the first step is reported. */
+/** "저장 중 2/7 · 볼트에 쓰기" for a known step; just "저장 중(몇 분 걸려요)" before the first step is reported. */
 function runningText(step: string): string {
   const i = STEPS.indexOf(step);
   if (i >= 0) return `저장 중 ${i + 1}/${STEPS.length} · ${step}`;
-  return step ? `저장 중 · ${step}` : "저장 중… 몇 분 걸려요";
+  return step ? `저장 중 · ${step}` : "저장 중(몇 분 걸려요)";
 }
 
 export function mountSync(
@@ -75,9 +75,17 @@ export function mountSync(
     label.setText(n ? `저장 ${n}` : "저장");
     btn.disabled = state === "running" || state === "firing";
   };
-  const setInfo = (t: string, cls = "") => {
-    info.setText(t);
+  /** One short line; a failure's reason folds under it ("저장 실패 ⌄"). */
+  const setInfo = (t: string, cls = "", detail = "") => {
+    info.empty();
     info.className = "syncinfo" + (cls ? " " + cls : "");
+    if (!detail) {
+      info.setText(t);
+      return;
+    }
+    const d = info.createEl("details", { cls: "errd" });
+    d.createEl("summary", { text: t });
+    d.createDiv({ cls: "s", text: detail });
   };
   show();
   el.win.setInterval(show, 4000);
@@ -97,7 +105,7 @@ export function mountSync(
         if (st === "running") setInfo(runningText(step), "run");
         else if (st === "done") setInfo(`저장됨 ${hhmm(at)}`, "ok");
         else if (st === "nothing") setInfo(`옮길 기록 없음 ${hhmm(at)}`);
-        else if (st === "failed") setInfo(`저장 실패: ${msg || "이유 모름"}`, "bad");
+        else if (st === "failed") setInfo("저장 실패", "bad", msg || "이유 모름");
         show();
       },
       () => undefined,
@@ -116,28 +124,29 @@ export function mountSync(
     void (async () => {
       const mcp = await opts.mcp;
       if (!mcp) {
-        setInfo("이 화면에서는 저장을 실행할 수 없어요 · 채팅에서 「앱 기록 가져오기」", "bad");
+        setInfo("저장할 수 없어요", "bad", "이 화면에서는 저장을 실행할 수 없어요. 채팅에서 「앱 기록 가져오기」라고 하면 돼요.");
         return;
       }
       state = "firing";
       firedAt = Date.now();
       show();
-      setInfo("저장 중… 몇 분 걸려요", "run");
+      setInfo("저장 중(몇 분 걸려요)", "run");
       try {
         await mcp.callTool(SERVER, "fire_trigger", { trigger_id: opts.trigger }, { cache: false });
         state = "running";
-        setInfo("저장 중… 몇 분 걸려요", "run");
+        setInfo("저장 중(몇 분 걸려요)", "run");
       } catch (e) {
         state = "";
         const err = e as McpError;
-        setInfo(
-          err.code === "server_not_connected" || err.code === "not_in_manifest"
-            ? "저장 실행 권한이 없어요 · 채팅에서 「앱 기록 가져오기」"
-            : err.code === "approval_required"
-              ? "실행 승인이 필요해요 · 다시 눌러 승인해 주세요"
-              : `저장을 시작하지 못했어요 (${err.code || "오류"})`,
-          "bad",
-        );
+        if (err.code === "approval_required") setInfo("실행 승인이 필요해요 · 다시 눌러 승인해 주세요", "bad");
+        else
+          setInfo(
+            "저장을 시작하지 못했어요",
+            "bad",
+            err.code === "server_not_connected" || err.code === "not_in_manifest"
+              ? "저장 실행 권한이 없어요. 채팅에서 「앱 기록 가져오기」라고 하면 돼요."
+              : [err.code, err.message].filter(Boolean).join(": ") || "알 수 없는 오류",
+          );
         show();
         return;
       }
@@ -152,7 +161,8 @@ export function mountSync(
           const fin = run && typeof run.finished_at === "string" ? run.finished_at : "";
           if (fin && new Date(fin).getTime() > firedAt && state === "running") {
             state = st === "SUCCEEDED" ? "done" : "failed";
-            setInfo(st === "SUCCEEDED" ? `저장됨 ${hhmm(fin)}` : `저장 실패 (${st || "알 수 없음"})`, st === "SUCCEEDED" ? "ok" : "bad");
+            if (st === "SUCCEEDED") setInfo(`저장됨 ${hhmm(fin)}`, "ok");
+            else setInfo("저장 실패", "bad", `저장 작업 상태: ${st || "알 수 없음"}`);
             show();
             return;
           }

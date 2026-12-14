@@ -8,6 +8,10 @@ Each release's notes are taken from its section here by the release workflow.
 - Web app: at the end of a round, "같은 문제 다시 풀기", "이 개념 한 번 더", "다른 개념 ›" (random study) or stop.
 - Web app: when making questions fails, the real reason from Claude is shown with "다시 시도"; a plain-text answer is read as JSON when the JSON call fails.
 - Web app: the random study runs in its own panel over the map ("랜덤 공부 · 쉬움", current concept, 개념 설명 · 접기 · 끝내기), not inside the concept card.
+- Web app: questions are made, checked and graded from the printed text only; handwritten notes and marks are taken out.
+- Web app: loading lines end in moving dots (. .. ...) instead of "…".
+- Web app: failures show a short line ("문제를 만들지 못했어요 ⌄", "저장 실패 ⌄"); pressing it unfolds the reason.
+- Web app: the app-side check no longer fails questions on answer position, bracketed abbreviations or the source anchor (checked again in the vault).
 - Web app: questions that fail checking are made once more so a round has 5.
 - Web app: a random study lives until "그만 풀기" or "끝내기"; while it runs, the header button reads "▶ 이어하기 · 중간 n/5" and its menu resumes, ends or starts anew. Rounds in progress are kept per concept when the card is closed.
 - Web app: a spinning ring while choosing, making or grading questions and while saving.

@@ -106,6 +106,15 @@ const parseLoose = (t: string): unknown => {
   if (a < 0 || b <= a) throw new Error("답에서 JSON을 찾지 못했어요");
   return JSON.parse(body.slice(a, b + 1)) as unknown;
 };
+/** A short message for the screen, with the full reason kept for "why?" (folded). */
+export class StudyError extends Error {
+  constructor(
+    message: string,
+    public detail = "",
+  ) {
+    super(message);
+  }
+}
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : isObj(e) ? [str(e.code), str(e.message)].filter(Boolean).join(": ") || "알 수 없는 오류" : String(e);
 async function askJson(sample: Sample, input: string, opts: SampleOpts): Promise<unknown> {
@@ -128,6 +137,15 @@ async function askJson(sample: Sample, input: string, opts: SampleOpts): Promise
       throw new Error(`${errText(e)} / 다시 시도: ${errText(e2)}`);
     }
   }
+}
+
+/** "문제를 만들지 못했어요 ⌄": the reason unfolds when the line is pressed. */
+export function foldErr(el: HTMLElement, short: string, detail: string) {
+  if (!detail) return el.createEl("p", { cls: "s errs", text: short });
+  const d = el.createEl("details", { cls: "errd" });
+  d.createEl("summary", { text: short });
+  d.createDiv({ cls: "s", text: detail });
+  return d;
 }
 
 export type Diff = "easy" | "mid" | "hard";
@@ -209,7 +227,23 @@ export class Study {
   }
 
   /* ---------- context sent to Claude: only this concept's note and its source pages ---------- */
-  private context(id: string) {
+  /** Printed text only: my handwritten notes (「필기 (n)」 boxes, <sup>(n)</sup>) and marks are taken out (사용자 지시 2026-12-14). */
+  private static printed(t: string) {
+    const out: string[] = [];
+    let memo = false;
+    for (const line of t.split("\n")) {
+      if (/^>\s*\[!memo\]/.test(line)) {
+        memo = true;
+        continue;
+      }
+      if (memo && line.startsWith(">")) continue;
+      memo = false;
+      out.push(line.replace(/\s*<sup>\(\d+\)<\/sup>/g, "").replace(/<\/?(u|mark)>/g, ""));
+    }
+    return out.join("\n");
+  }
+
+  private context(id: string, quiz = false) {
     const n = this.byId.get(id);
     if (!n) return "";
     const lines = [`# 개념: ${n.label}`, n.abstract ? `한 줄 요약: ${clean(n.abstract)}` : ""];
@@ -222,7 +256,7 @@ export class Study {
       .filter((e) => e.k === "등장" && (e.s === id || e.t === id))
       .map((e) => this.byId.get(e.s === id ? e.t : e.s))
       .filter((p): p is GraphNode => !!p && p.type === "원문");
-    for (const p of pages) lines.push(`\n# 원문 ${p.label} (${p.id})\n${(p.text || "").slice(0, 6000)}`);
+    for (const p of pages) lines.push(`\n=== 원문 노트 이름: ${p.id} (근거쪽은 「${p.id}#그 문장 바로 위의 ## ~ ##### 제목 글자」) ===\n${(quiz ? Study.printed(p.text || "") : p.text || "").slice(0, 6000)}`);
     return lines.filter(Boolean).join("\n");
   }
 
@@ -290,7 +324,7 @@ export class Study {
       }
       if (short.length) {
         try {
-          status(`검증을 통과하지 못한 ${short.length}문제를 다시 만드는 중…`);
+          status(`검증에서 걸린 ${short.length}문제를 다시 만드는 중`);
           made = made.concat(await this.make(id, short, status));
         } catch {
           // fewer questions this round
@@ -307,7 +341,7 @@ export class Study {
       }
     }
     const qs = slots.filter((x): x is BankQuestion => !!x);
-    if (!qs.length) throw new Error("낼 문제를 만들지 못했어요");
+    if (!qs.length) throw new StudyError("문제를 만들지 못했어요", "검증을 통과한 문제가 없어요");
     return { id, diff, qs, i: 0 };
   }
 
@@ -411,7 +445,7 @@ export class Study {
   private async make(id: string, lvs: (number | "OX")[], status: (t: string) => void): Promise<BankQuestion[]> {
     const COUNT = lvs.length;
     const sample = this.sample;
-    if (!sample) throw new Error("이 화면에서는 Claude를 부를 수 없어요");
+    if (!sample) throw new StudyError("문제를 만들지 못했어요", "이 화면에서는 Claude를 부를 수 없어요");
     const n = this.byId.get(id);
     const label = n ? n.label : id;
     const prev = [...this.bank.questions, ...this.gen].filter((q) => q.concept === id).map((q) => `${q.lv} · 정답 「${q.answer}」 · ${q.q.slice(0, 60)}`);
@@ -426,16 +460,17 @@ export class Study {
     const rule = [...new Set(lvs.map(String))].map((k) => RULE[k]).join("\n");
     const order = lvs.map((lv, i) => `${i + 1}번: ${lv === "OX" ? "OX" : "Lv." + lv}`).join(", ");
     const ask = [
-      `너는 손해사정이론 공부 퀴즈 출제자다. 아래 [자료]에 있는 내용만으로 문제 ${COUNT}개를 만든다. 서로 다른 내용 · 다른 문장을 다루고, 정답이 한 패턴으로 몰리지 않게(같은 정답 글자는 2개까지, 객관식 정답이 개념 이름인 문제는 절반 이하, OX는 O · X를 섞음). 자료 밖 지식은 쓰지 않는다. 용어는 자료 표기 그대로(띄어쓰기 · 괄호까지).`,
+      `너는 손해사정이론 공부 퀴즈 출제자다. 아래 [자료]의 인쇄된 교재 내용만으로(손으로 쓴 필기 · 메모는 주관적이므로 쓰지 않는다) 문제 ${COUNT}개를 만든다. 서로 다른 내용 · 다른 문장을 다루고, 정답이 한 패턴으로 몰리지 않게(같은 정답 글자는 2개까지, 객관식 정답이 개념 이름인 문제는 절반 이하, OX는 O · X를 섞음). 자료 밖 지식은 쓰지 않는다. 용어는 자료 표기 그대로(띄어쓰기 · 괄호까지).`,
       `개념: ${label}`,
       `만들 문제 순서와 난이도: ${order}`,
       `형식:\n${rule}`,
+      "용어 · 보기 · 정답은 자료 글자 그대로 쓴다. 자료에 괄호 약어가 붙어 있으면(예: 확실성 등가(CE)) 괄호까지 그대로 쓰고, 보기들 사이 표기 방식을 맞춘다. 근거쪽은 자료의 「원문 노트 이름」과 그 문장 바로 위 제목을 이어 쓴다.",
       "객관식이면 보기 4개는 모두 그럴듯해야 하고(같은 절의 이웃 개념 · 반대 개념 · 헷갈리는 요건), 정답은 하나뿐. 한 보기만 튀거나 정답만 길면 안 됨.",
       `같은 절의 다른 개념(보기 후보): ${this.neighbours(id).slice(0, 20).join(", ") || "없음"}`,
       `이미 있는 이 개념의 문제(겹치지 말 것, 같은 정답은 2개까지): ${prev.join(" / ") || "없음"}`,
       '답은 JSON 하나만(위 순서대로): {"문제들": [{"레벨": "1~5 숫자 또는 OX", "문제": "...", "보기": ["...","...","...","..."] (객관식만, 아니면 []), "정답": "정답 보기 글자 그대로 또는 주관식 정답 또는 O/X", "허용": [], "핵심요소": [] (Lv.5만), "바뀐곳": "" (OX X만), "근거쪽": "근거 문장이 있는 원문 노트 이름#그 문장 위 교재 제목(자료의 ## ~ ##### 제목 글자 그대로, 예: (2026-12-09) p23#③ 분산 및 다양화(diversification))"}, ...]}',
-      "[자료]",
-      this.context(id),
+      "[자료] (인쇄된 교재 글만. 손으로 쓴 필기는 빼 두었다)",
+      this.context(id, true),
     ].join("\n");
     const toQ = (v: unknown, k: number): BankQuestion => {
       if (!isObj(v)) throw new Error("문제 형식이 아니에요");
@@ -465,7 +500,7 @@ export class Study {
     };
     let reason = "";
     for (let attempt = 0; attempt < 2; attempt++) {
-      status(attempt ? "검증에서 걸린 문제를 다시 만드는 중…" : `Claude가 원문으로 문제 ${COUNT}개를 만드는 중… (조금 걸려요)`);
+      status(attempt ? "검증에서 걸린 문제를 다시 만드는 중" : `원문으로 문제 ${COUNT}개를 만드는 중(조금 걸려요)`);
       const made: BankQuestion[] = [];
       try {
         const v = await askJson(sample, ask + (reason ? `\n\n[앞 묶음이 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false });
@@ -485,17 +520,18 @@ export class Study {
         reason = "형식에 맞는 문제가 없음";
         continue;
       }
-      status(`만든 ${made.length}문제를 원문과 대조해 검증하는 중…`);
+      status(`만든 ${made.length}문제를 원문과 대조하는 중`);
       const check = await askJson(
         sample,
         [
           "너는 퀴즈 문제 검증자다. 아래 [자료]만 근거로 [문제들]을 하나씩 검사한다.",
-          "통과 조건: 정답이 자료와 맞음(표기 그대로) · 객관식은 정답이 하나뿐이고 다른 보기가 자료상 틀림 · 문제에 답이 드러나지 않음(정답 글자나 그 일부가 문제 문장에 남아 있으면 불통과) · 근거쪽이 「원문 노트 이름#교재 제목」이고 그 제목 아래에 근거 문장이 있음 · 내용을 몰라도 맞힐 수 있는 패턴(튀는 보기, 정답만 긴 보기)이 없음 · 빈칸은 핵심어 · OX X는 한 군데만 바뀌고 분명히 틀림 · Lv.5 핵심 요소가 자료의 요소. 묶음 전체에서 정답이 한 패턴으로 몰리면 몰린 문제를 불통과.",
+          "통과 조건(이것만 본다): 정답이 자료와 맞음 · 객관식은 정답이 하나뿐이고 다른 보기가 자료상 틀림 · 문제에 정답 글자가 그대로 드러나지 않음 · 한 보기만 튀거나 정답만 긴 보기처럼 내용을 몰라도 맞힐 수 있는 보기가 없음 · 빈칸은 시험에 나올 핵심어 · OX X는 한 군데만 바뀌고 자료상 분명히 틀림 · Lv.5 핵심 요소가 자료의 요소.",
+          "보지 않는 것(이것으로 불통과하지 않는다): 보기 순서 · 정답 위치(낼 때 섞는다) · 근거쪽 형식(나중에 따로 검증) · 자료 표기에 붙은 괄호 약어 유무(예: 「확실성 등가」와 「확실성 등가(CE)」는 같은 표기로 본다) · 묶음 안 다른 문제와 주제가 비슷한 것.",
           '답은 JSON 하나만: {"결과": [{"번호": 1, "통과": true/false, "이유": "..."}, ...]}',
           "[문제들]",
           JSON.stringify(made.map((q, i) => ({ 번호: i + 1, 레벨: q.lv, 문제: q.q, 보기: q.opts, 정답: q.answer, 허용: q.allow, 핵심요소: q.keys, 바뀐곳: q.changed }))),
           "[자료]",
-          this.context(id),
+          this.context(id, true),
         ].join("\n"),
         { modelTier: "default", cache: false },
       );
@@ -514,9 +550,9 @@ export class Study {
         }
       }
       if (ok.length) return ok;
-      reason = why.join(" / ") || "검증 불통과";
+      reason = [...new Set(why)].join(" / ") || "검증 불통과";
     }
-    throw new Error("검증을 통과한 문제를 만들지 못했어요" + (reason ? `: ${reason}` : ""));
+    throw new StudyError("문제를 만들지 못했어요", reason);
   }
 
   /* ---------- grading ---------- */
@@ -542,7 +578,7 @@ export class Study {
         `채점: ${how}`,
         '답은 JSON 하나만: {"점수": 0~100, "메모": "..."}',
         "[자료]",
-        this.context(q.concept),
+        this.context(q.concept, true),
       ].join("\n"),
       { modelTier: "default", cache: false },
     );
@@ -617,7 +653,7 @@ export class Study {
         `이 개념 ${st ? st.rounds : 0}회 · ${st ? st.n : 0}문제 · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"}`,
     });
     const box = el.createDiv({ cls: "qz" });
-    const msg = box.createEl("p", { cls: "s load", text: "문제를 고르는 중…" });
+    const msg = box.createEl("p", { cls: "s load", text: "문제를 고르는 중" });
     // 2) The round: keep going, or take the one made ahead, or plan a new one.
     const kept = this.rounds.get(key);
     let R = kept && kept.i < kept.qs.length ? kept : null;
@@ -627,7 +663,8 @@ export class Study {
         if (a) this.ahead = null;
         R = a ? await a.catch(() => this.plan(id, diff, (t) => msg.setText(t))) : await this.plan(id, diff, (t) => msg.setText(t));
       } catch (e) {
-        msg.setText(errText(e));
+        msg.remove();
+        foldErr(box, e instanceof StudyError ? e.message : "문제를 만들지 못했어요", e instanceof StudyError ? e.detail : errText(e));
         const row = box.createDiv({ cls: "qact" });
         row.createEl("button", { cls: "next", text: "다시 시도" }).addEventListener("click", again);
         row.createEl("button", { text: "그만 풀기" }).addEventListener("click", () => ctx.back());
@@ -645,7 +682,7 @@ export class Study {
     box.createDiv({ cls: "qd", text: cur.q.replace(/<br>/g, "\n") });
     const finish = async (answer: string, shown: string) => {
       const slow = cur.lv === 5 || cur.lv === 2 || cur.lv === 4;
-      const waiting = box.createEl("p", { cls: slow ? "s load" : "s", text: slow ? "Claude가 원문으로 채점하는 중…" : "" });
+      const waiting = box.createEl("p", { cls: slow ? "s load" : "s", text: slow ? "원문으로 채점하는 중" : "" });
       const g = await this.grade(cur, answer);
       waiting.remove();
       const t = await this.record(cur, shown, g.score, g.memo);
