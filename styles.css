@@ -105,7 +105,7 @@
 .sm-root .ans>summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--slate);font-weight:600}
 .sm-root .pill{display:inline-block;border-radius:999px;padding:1px 9px;background:var(--hi);font-size:13px}
 /* Quiz results: progress, accuracy filter, card status line */
-.sm-root #prog{flex:1;display:flex;align-items:center;gap:8px;min-width:0}
+.sm-root #prog{flex:1 1 150px;display:flex;align-items:center;gap:8px;min-width:0}
 .sm-root .pbar{flex:1;max-width:220px;height:8px;border-radius:999px;background:var(--pale);overflow:hidden}
 .sm-root .pfill{height:100%;background:var(--ok)}
 .sm-root .ptxt{font-size:13px;color:var(--sub);white-space:nowrap}
@@ -159,6 +159,16 @@
 .sm-root .chat{display:grid;gap:8px;margin:8px 0}
 .sm-root .chat .me{justify-self:end;max-width:85%;background:var(--pale);border-radius:10px;padding:6px 10px;white-space:pre-wrap}
 .sm-root .chat .ai{max-width:95%;border:1px solid var(--rule);border-radius:10px;padding:6px 10px;white-space:pre-wrap;font-size:15px;line-height:1.55}
+/* Web app: save to vault */
+.sm-root #top .row:has(#tools){flex-wrap:wrap;row-gap:6px}
+.sm-root #tools{flex:1 1 auto;display:flex;justify-content:flex-end}
+.sm-root .sync{display:flex;align-items:center;gap:6px;min-width:0}
+.sm-root .savebtn{flex:none;min-height:40px;border:1px solid var(--slate);border-radius:999px;padding:0 12px;font-size:13px;font-weight:600;color:var(--slate)}
+.sm-root .savebtn:disabled{opacity:.5}
+.sm-root .syncinfo{font-size:12px;color:var(--sub);max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sm-root .syncinfo.run{color:var(--slate)}
+.sm-root .syncinfo.ok{color:var(--ok)}
+.sm-root .syncinfo.bad{color:var(--warn)}
 /* Plugin only: seat the map inside an Obsidian view. */
 .workspace-leaf-content[data-type="study-map"] .view-content{padding:0;overflow:hidden}
 .sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",var(--font-text,Georgia),serif}

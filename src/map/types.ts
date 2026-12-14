@@ -83,6 +83,8 @@ export interface MapHooks {
   openNote?: (id: string) => Promise<void>;
   /** Live quiz results for a concept (the web app's own answers on top of the data file). */
   quizOf?: (id: string) => QuizResult | undefined;
+  /** Web app only: extra controls in the header's second row (e.g. "save to vault" with its progress). */
+  toolbar?: (el: HTMLElement) => void;
   /** Web app only: a "study" view inside the concept card (practice questions, ask Claude). */
   study?: { render: (conceptId: string, el: HTMLElement, ctx: StudyContext) => void };
 }

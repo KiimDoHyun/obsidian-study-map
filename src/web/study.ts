@@ -48,6 +48,7 @@ export interface BankQuestion {
 }
 export interface Bank {
   spec: QuizSpec;
+  app?: { syncTrigger?: string };
   questions: BankQuestion[];
 }
 interface Try {
@@ -104,6 +105,11 @@ export class Study {
   ) {
     this.byId = new Map(data.nodes.map((n) => [n.id, n]));
     this.ready = this.connect(claude);
+  }
+
+  /** Answers made in the app that are not in the vault yet. */
+  pending() {
+    return this.tries.length;
   }
 
   setOnChange(f: () => void) {

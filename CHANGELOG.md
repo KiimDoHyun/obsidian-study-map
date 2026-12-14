@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.1
+
+- The map takes an optional header toolbar from its host (the web build uses it for "save to vault" and its progress). No visible change in the Obsidian plugin.
+
 ## 0.3.0
 
 - The map can now take a "study" view and live quiz results from its host (used by the web build in `src/web/`, which runs as a Claude artifact: practice questions, grading and "ask" by Claude). The Obsidian plugin itself stays a viewer; nothing changes in how it reads your vault.

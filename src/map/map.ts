@@ -74,6 +74,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   const row2 = top.createDiv({ cls: "row" });
   const hideBtn = row2.createEl("button", { cls: "tg", text: "이름 가리기", attr: { id: "hide", "aria-pressed": "false" } });
   const prog = row2.createDiv({ attr: { id: "prog" } });
+  if (hooks.toolbar) hooks.toolbar(row2.createDiv({ attr: { id: "tools" } }));
   const chips = top.createDiv({ cls: "row", attr: { id: "chips", role: "group", "aria-label": "정답률로 거르기" } });
   const stage = root.createDiv({ attr: { id: "stage" } });
   const cv = stage.createEl("canvas", { attr: { id: "cv", "aria-label": "보험계약 개념 연결 그래프. 개념을 누르면 확대되고 이어진 개념이 강조됨" } });
