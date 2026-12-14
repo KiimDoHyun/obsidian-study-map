@@ -67,7 +67,25 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   root.empty();
   const top = root.createEl("header", { attr: { id: "top" } });
   const row1 = top.createDiv({ cls: "row" });
-  const upBtn = row1.createEl("button", { text: "‹", attr: { id: "up", "aria-label": "한 단계 위로" } });
+  // "한 단계 위로": a small chevron drawn as SVG so it sits exactly in the middle (a "‹" glyph sits low in most fonts).
+  const upBtn = row1.createEl("button", { attr: { id: "up", "aria-label": "한 단계 위로", title: "한 단계 위로" } });
+  {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = doc.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("aria-hidden", "true");
+    const path = doc.createElementNS(NS, "path");
+    path.setAttribute("d", "M10 3 5 8l5 5");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+    upBtn.appendChild(svg);
+  }
   const bc = row1.createEl("nav", { attr: { id: "bc", "aria-label": "지나온 단계" } });
   const homeBtn = row1.createEl("button", { text: "전체 지도", attr: { id: "home", "aria-label": "처음의 전체 지도로" } });
   // Study progress and the accuracy filter, each on its own labelled row.

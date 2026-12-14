@@ -11,7 +11,8 @@
 .sm-root .row{display:flex;align-items:center;gap:8px;padding:8px 10px}
 .sm-root .row+.row{padding-top:0}
 .sm-root #up,.sm-root #home{position:relative;height:32px;border:1px solid var(--rule);border-radius:8px;flex:none;font-size:13px;color:var(--sub);padding:0 9px;white-space:nowrap}
-.sm-root #up{width:36px;font-size:20px;color:var(--ink);padding:0;display:grid;place-items:center}
+.sm-root #up{width:32px;color:var(--ink);padding:0;display:grid;place-items:center}
+.sm-root #up svg{display:block}
 .sm-root #up::after,.sm-root #home::after{content:"";position:absolute;top:-4px;bottom:-4px;left:0;right:0}
 .sm-root #up:disabled{opacity:.35}
 .sm-root #bc{flex:1;display:flex;gap:2px;align-items:center;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
