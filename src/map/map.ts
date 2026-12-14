@@ -939,7 +939,19 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     el.classList.toggle("fl", more && el.scrollLeft > 2);
     el.classList.toggle("fr", more && el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
   }
-  for (const el of [bc, chips]) el.addEventListener("scroll", () => edges(el), { passive: true });
+  for (const el of [bc, chips]) {
+    el.addEventListener("scroll", () => edges(el), { passive: true });
+    // A mouse wheel moves these rows sideways too: down → right, up → left (user 2026-12-14).
+    el.addEventListener(
+      "wheel",
+      (e) => {
+        if (el.scrollWidth - el.clientWidth <= 2 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        e.preventDefault();
+        el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+      },
+      { passive: false },
+    );
+  }
 
   /* ---------- breadcrumbs · tools ---------- */
   function crumbs() {
