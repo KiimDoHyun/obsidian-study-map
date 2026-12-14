@@ -7,6 +7,8 @@ Each release's notes are taken from its section here by the release workflow.
 - Web app: "▶ 랜덤 공부" opens a menu to pick the difficulty of the whole random study (쉬움 = OX, 중간 = OX · multiple choice · blanks, 어려움 = all); every concept of that study uses it. A concept's own "공부하기" mixes every kind and asks nothing.
 - Web app: at the end of a round, "같은 문제 다시 풀기", "이 개념 한 번 더", "다른 개념 ›" (random study) or stop.
 - Web app: when making questions fails, the real reason from Claude is shown with "다시 시도"; a plain-text answer is read as JSON when the JSON call fails.
+- Web app: a random study lives until "그만 풀기" or "끝내기"; while it runs, the header button reads "▶ 이어하기 · 중간 n/5" and its menu resumes, ends or starts anew. Rounds in progress are kept per concept when the card is closed.
+- Web app: a spinning ring while choosing, making or grading questions and while saving.
 - OX answers count toward answers, rounds and accuracy.
 
 ## 0.4.0
