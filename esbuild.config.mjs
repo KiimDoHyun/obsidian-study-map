@@ -9,7 +9,7 @@ const mapCss = readFileSync("src/map/map.css", "utf8");
 if (web) {
   mkdirSync("dist", { recursive: true });
   await esbuild.build({
-    entryPoints: ["src/map/map.ts"],
+    entryPoints: ["src/web/index.ts"],
     bundle: true,
     format: "iife",
     globalName: "StudyMap",

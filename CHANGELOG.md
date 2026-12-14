@@ -2,6 +2,11 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.3.0
+
+- The map can now take a "study" view and live quiz results from its host (used by the web build in `src/web/`, which runs as a Claude artifact: practice questions, grading and "ask" by Claude). The Obsidian plugin itself stays a viewer; nothing changes in how it reads your vault.
+- Web build entry is `src/web/index.ts` (`StudyMap.mountStudyMap`).
+
 ## 0.2.1
 
 - The concept card also shows true/false (OX) quiz results, which are counted apart from the levels.

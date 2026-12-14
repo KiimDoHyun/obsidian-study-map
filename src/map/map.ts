@@ -36,7 +36,7 @@ interface Facet { label: string; text: string; sub: string[]; point?: boolean }
 type Hit =
   | { shape: "circle"; x: number; y: number; r: number; o: MNode; reveal: boolean }
   | { shape: "rect"; x: number; y: number; w: number; h: number; o: MNode; reveal: boolean };
-type View = "main" | "src" | "q" | "note" | "rev" | "wrong";
+type View = "main" | "src" | "q" | "note" | "rev" | "wrong" | "study";
 interface PillOpts { bg?: string; fg?: string; bd?: string | null; w?: number; align?: "left" | "right" | "center"; dash?: boolean; pad?: number }
 
 const COLORS = ["bg", "ink", "sub", "rule", "pale", "red", "slate", "gray", "hi", "gold", "ok", "warn"] as const;
@@ -607,7 +607,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     ...o.kids.map((k): [MNode, string] => [k, "하위"]),
     ...relOf(o).map((k): [MNode, string] => [k, "관련"]),
   ];
-  const LABEL: Record<View, string> = { main: "개념", src: "원문", q: "문제", note: "노트", rev: "복습", wrong: "오답" };
+  const LABEL: Record<View, string> = { main: "개념", src: "원문", q: "문제", note: "노트", rev: "복습", wrong: "오답", study: "공부하기" };
 
   function closeCard() {
     pop.hidden = true;
@@ -643,9 +643,10 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     hd.createEl("h2", { text: nameOf(o) });
     if (n.exam && !sub) ph.createSpan({ cls: "ex", text: `기출 ${n.exam}회` });
     ph.createEl("button", { cls: "x", text: "✕", attr: { "aria-label": "카드 닫기" } }).addEventListener("click", closeCard);
-    if (HK || pages || qs) {
+    if (HK || pages || qs || hooks.study) {
       const pf = ph.createDiv({ cls: "pf" });
       if (sub) viewButton(pf, "main", "개념 카드");
+      if (hooks.study) viewButton(pf, "study", "공부하기");
       if (HK) viewButton(pf, "note", "노트");
       if (pages) viewButton(pf, "src", `원문 ${pages}`);
       if (HK && revs) viewButton(pf, "rev", `복습 ${revs}`);
@@ -653,7 +654,16 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       if (HK && qz(o).wrong) viewButton(pf, "wrong", `오답 ${qz(o).wrong}`);
     }
 
-    if (sub && HK) renderVaultNotes(o);
+    if (popView === "study" && hooks.study) {
+      const box = pop.createDiv({ cls: "sec study" });
+      hooks.study.render(n.id, box, {
+        back: () => popRender("main"),
+        refresh: () => {
+          progress();
+          redraw();
+        },
+      });
+    } else if (sub && HK) renderVaultNotes(o);
     else if (sub) renderReader(o);
     else renderMain(o);
     pop.createDiv({ cls: "end" });
@@ -739,6 +749,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
       }
       if (q.gichul.n) line.createSpan({ cls: "cloc", text: `기출 퀴즈 ${q.gichul.ok}/${q.gichul.n}` });
       if (q.ox && q.ox.n) line.createSpan({ cls: "cloc", text: `OX ${q.ox.ok}/${q.ox.n}` });
+      if (hooks.study) line.createEl("button", { cls: "mgo", text: "공부하기 ›" }).addEventListener("click", () => popRender("study"));
     }
     const st = pop.createDiv({ cls: "st" });
     const stat = (v: number, label: string, cls = "") => {
@@ -883,7 +894,8 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   /* ---------- quiz results: level · accuracy (filled by the vault from its answer log) ---------- */
   let filt: Band | null = null;
   function qz(o: MNode): QuizResult {
-    return (o.kind === "concept" && o.n.quiz) || NOQUIZ;
+    if (o.kind !== "concept") return NOQUIZ;
+    return (hooks.quizOf && hooks.quizOf(o.n.id)) || o.n.quiz || NOQUIZ;
   }
   function bandColor(b: Band) {
     return b === "top" ? K.ok : b === "hi" ? K.slate : b === "mid" ? K.gold : b === "lo" ? K.warn : K.bg;
@@ -1008,6 +1020,11 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     keys: () => ALLN.map((o) => ({ key: o.key, kind: o.kind, name: nameOf(o), id: o.kind === "concept" ? o.n.id : null, up: o.up ? o.up.key : null, d: o.d })),
     branches: () => ROOT.kids.map((o) => o.key),
     go: (key) => fly(NODES.get(key) || ROOT, false),
+    refresh: () => {
+      progress();
+      redraw();
+      if (!pop.hidden && popView === "main") popRender("main");
+    },
     destroy: () => {
       ro.disconnect();
       mo.disconnect();

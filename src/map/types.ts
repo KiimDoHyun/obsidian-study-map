@@ -31,6 +31,8 @@ export interface QuizResult {
   /** Level 5 passed. */
   done: boolean;
   recent: { d: string; lv: number | string; s: number }[];
+  /** Every level answer (date, level, score), oldest first; used by the web app to recompute levels. */
+  hist?: { d: string; lv: number; s: number }[];
   /** Number of wrong or partly wrong answers in the log. */
   wrong: number;
   gichul: { n: number; ok: number };
@@ -79,6 +81,17 @@ export interface MapHooks {
   renderWrong?: (id: string, el: HTMLElement) => Promise<void>;
   /** Obsidian only: open a vault note. */
   openNote?: (id: string) => Promise<void>;
+  /** Live quiz results for a concept (the web app's own answers on top of the data file). */
+  quizOf?: (id: string) => QuizResult | undefined;
+  /** Web app only: a "study" view inside the concept card (practice questions, ask Claude). */
+  study?: { render: (conceptId: string, el: HTMLElement, ctx: StudyContext) => void };
+}
+
+export interface StudyContext {
+  /** Back to the concept card. */
+  back: () => void;
+  /** Redraw colors, progress and the card after results changed. */
+  refresh: () => void;
 }
 
 export interface MapState {
@@ -100,5 +113,7 @@ export interface MapApi {
   keys: () => { key: string; kind: string; name: string; id: string | null; up: string | null; d: number }[];
   branches: () => string[];
   go: (key: string) => void;
+  /** Redraw after quiz results changed. */
+  refresh: () => void;
   destroy: () => void;
 }

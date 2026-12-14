@@ -124,3 +124,37 @@
 .sm-root .mok{color:var(--ok)}
 .sm-root .mno{color:var(--warn)}
 .sm-root .mhalf{color:var(--gold)}
+.sm-root .mgo{margin-left:auto;min-height:40px;border:1px solid var(--slate);border-radius:999px;padding:0 12px;font-size:14px;font-weight:600;color:var(--slate)}
+.sm-root #pop .pf button[data-r=study]{border-color:var(--slate);color:var(--slate)}
+.sm-root #pop .pf button[data-r=study].on{background:var(--slate);color:var(--bg)}
+/* Web app: study view */
+.sm-root .stabs{display:flex;gap:6px;margin-bottom:8px}
+.sm-root .stabs button{min-height:40px;border:1px solid var(--rule);border-radius:999px;padding:0 14px;font-size:14px;font-weight:600;color:var(--sub)}
+.sm-root .stabs button.on{border-color:var(--slate);background:var(--slate);color:var(--bg)}
+.sm-root .ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:2px 0 6px}
+.sm-root .ladder div{border:1px solid var(--rule);border-radius:8px;padding:4px 2px;text-align:center;line-height:1.25}
+.sm-root .ladder b,.sm-root .ladder span{display:block;font-size:12px}
+.sm-root .ladder small{font-size:12px;color:var(--sub)}
+.sm-root .ladder .pass{background:var(--pale);color:var(--sub)}
+.sm-root .ladder .cur{border:2px solid var(--ink)}
+.sm-root .study .s{color:var(--sub);font-size:13px;margin:4px 0}
+.sm-root .qz{border:1px solid var(--rule);border-radius:10px;padding:10px 12px;margin-top:6px}
+.sm-root .qq{font-weight:600;margin:4px 0 6px}
+.sm-root .qd{background:var(--pale);border-radius:8px;padding:8px 10px;font-size:15px;line-height:1.55;white-space:pre-wrap}
+.sm-root .opts{display:grid;gap:6px;margin-top:8px}
+.sm-root .opts button,.sm-root .qact button,.sm-root .qsend{min-height:44px;border:1px solid var(--rule);border-radius:10px;padding:0 12px;font-size:15px;text-align:left}
+.sm-root .opts button.right{border-color:var(--ok);background:var(--ok);color:var(--bg)}
+.sm-root .opts button.wrong{border-color:var(--warn);background:var(--warn);color:var(--bg)}
+.sm-root .qz input,.sm-root .qz textarea,.sm-root .sbody>textarea{width:100%;margin-top:8px;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+.sm-root .qsend{display:block;margin-top:8px;text-align:center;font-weight:600;color:var(--slate);border-color:var(--slate)}
+.sm-root .fb{margin-top:10px;border-radius:8px;padding:8px 10px;border:1px solid var(--rule)}
+.sm-root .fb.good{border-color:var(--ok)}
+.sm-root .fb.good b{color:var(--ok)}
+.sm-root .fb.bad{border-color:var(--warn)}
+.sm-root .fb.bad b{color:var(--warn)}
+.sm-root .fb.half b{color:var(--gold)}
+.sm-root .lvup{font-weight:600;color:var(--ok);margin-top:4px}
+.sm-root .qact{display:flex;gap:6px;margin-top:8px}
+.sm-root .chat{display:grid;gap:8px;margin:8px 0}
+.sm-root .chat .me{justify-self:end;max-width:85%;background:var(--pale);border-radius:10px;padding:6px 10px;white-space:pre-wrap}
+.sm-root .chat .ai{max-width:95%;border:1px solid var(--rule);border-radius:10px;padding:6px 10px;white-space:pre-wrap;font-size:15px;line-height:1.55}

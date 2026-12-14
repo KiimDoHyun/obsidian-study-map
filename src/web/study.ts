@@ -1,0 +1,481 @@
+// The web app's study view (concept card → 공부하기): practice questions with grading by Claude, and "ask Claude".
+// Rules: the vault's 도구/퀴즈/기준.md (2 levels, 3 question bank, 3.1 no guessing patterns, 6 web app).
+import type { GraphNode, MapData, QuizResult, StudyContext } from "../map/types";
+import { computeLevel, type LevelTry, type QuizSpec } from "./levels";
+import { clean } from "../map/text";
+
+/* ---------- platform (Claude artifact page) ---------- */
+type Msg = { role: "user" | "assistant"; content: string };
+interface SampleOpts {
+  onText?: (p: { text: string }) => void;
+  modelTier?: "quick" | "default" | "complex";
+  cache?: boolean;
+}
+interface Sample {
+  (input: string | Msg[], opts?: SampleOpts): Promise<{ text: string; truncated: boolean }>;
+  json: (input: string | Msg[], opts?: SampleOpts) => Promise<unknown>;
+}
+interface Snap {
+  id: string;
+  data: () => Record<string, unknown> | undefined;
+}
+interface Coll {
+  doc: (id?: string) => { set: (d: Record<string, unknown>) => Promise<void> };
+  where: (f: string, op: string, v: unknown) => { get: () => Promise<{ docs: Snap[] }> };
+  get: () => Promise<{ docs: Snap[] }>;
+}
+interface Db {
+  collection: (path: string) => Coll;
+}
+interface ClaudeGlobal {
+  use: (name: string) => Promise<unknown>;
+}
+
+/* ---------- data ---------- */
+export interface BankQuestion {
+  ref: string;
+  concept: string;
+  lv: number | "OX";
+  q: string;
+  opts: string[];
+  answer: string;
+  allow: string[];
+  keys: string[];
+  changed: string;
+  src: string;
+  lastOk: string | null;
+  lastResult: string | null;
+}
+export interface Bank {
+  spec: QuizSpec;
+  questions: BankQuestion[];
+}
+interface Try {
+  date: string;
+  time: string;
+  concept: string;
+  q: string;
+  lv: number | "OX";
+  answer: string;
+  result: "○" | "△" | "✕";
+  score: number;
+  memo: string;
+  synced: boolean;
+}
+
+const LEVELS = ["", "이름 고르기", "이름 쓰기", "빈칸 고르기", "빈칸 쓰기", "직접 설명"];
+const KIND = ["", "객관식", "주관식", "객관식", "주관식", "주관식"];
+const pad = (n: number) => String(n).padStart(2, "0");
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const nowTime = () => {
+  const d = new Date();
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const norm = (t: string) => t.replace(/\s+/g, "").toLowerCase();
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const shuffle = <T,>(a: T[]) => {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+};
+const daysSince = (d: string) => (Date.now() - new Date(d + "T00:00:00").getTime()) / 86400000;
+
+export class Study {
+  private sample: Sample | null = null;
+  private db: Db | null = null;
+  private tries: Try[] = [];
+  private gen: BankQuestion[] = [];
+  private byId: Map<string, GraphNode>;
+  private ready: Promise<void>;
+  private onChange: () => void = () => undefined;
+
+  constructor(
+    private data: MapData,
+    private bank: Bank,
+    claude: ClaudeGlobal | undefined,
+  ) {
+    this.byId = new Map(data.nodes.map((n) => [n.id, n]));
+    this.ready = this.connect(claude);
+  }
+
+  setOnChange(f: () => void) {
+    this.onChange = f;
+  }
+
+  private async connect(claude: ClaudeGlobal | undefined) {
+    if (!claude) return;
+    const [sample, db] = await Promise.all([claude.use("sample").catch(() => null), claude.use("db").catch(() => null)]);
+    this.sample = (sample as Sample | null) || null;
+    this.db = (db as Db | null) || null;
+    if (!this.db) return;
+    try {
+      const [t, g] = await Promise.all([this.db.collection("tries").where("synced", "==", false).get(), this.db.collection("gen").get()]);
+      this.tries = t.docs.map((d) => d.data()).filter(isObj).map((d) => d as unknown as Try);
+      this.tries.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      this.gen = g.docs
+        .map((d) => d.data())
+        .filter(isObj)
+        .filter((d) => !d.moved)
+        .map((d) => d as unknown as BankQuestion);
+      this.onChange();
+    } catch {
+      // The store can't be reached now: the app still works, answers are kept on this screen only.
+      this.db = null;
+    }
+  }
+
+  /* ---------- results ---------- */
+  quizOf(id: string): QuizResult | undefined {
+    const n = this.byId.get(id);
+    const base = n && n.quiz;
+    const mine = this.tries.filter((t) => t.concept === id);
+    if (!mine.length) return base;
+    const hist: LevelTry[] = [...((base && base.hist) || [])];
+    for (const t of mine) if (typeof t.lv === "number") hist.push({ d: t.date, lv: t.lv, s: t.score });
+    const st = computeLevel(hist, this.bank.spec);
+    const ox = mine.filter((t) => t.lv === "OX");
+    return {
+      lv: st.lv,
+      acc: st.acc,
+      done: st.done,
+      recent: hist.slice(-5),
+      hist,
+      wrong: ((base && base.wrong) || 0) + mine.filter((t) => t.result !== "○").length,
+      gichul: (base && base.gichul) || { n: 0, ok: 0 },
+      ox: { n: ((base && base.ox && base.ox.n) || 0) + ox.length, ok: ((base && base.ox && base.ox.ok) || 0) + ox.filter((t) => t.result === "○").length },
+    };
+  }
+
+  /* ---------- context sent to Claude: only this concept's note and its source pages ---------- */
+  private context(id: string) {
+    const n = this.byId.get(id);
+    if (!n) return "";
+    const lines = [`# 개념: ${n.label}`, n.abstract ? `한 줄 요약: ${clean(n.abstract)}` : ""];
+    for (const s of n.outline || []) {
+      lines.push(`## ${s.h}`);
+      for (const it of s.items) lines.push(`${"  ".repeat(it.d)}- ${it.label ? it.label + ": " : ""}${it.text}`);
+    }
+    if (n.table) lines.push(n.table);
+    const pages = this.data.edges
+      .filter((e) => e.k === "등장" && (e.s === id || e.t === id))
+      .map((e) => this.byId.get(e.s === id ? e.t : e.s))
+      .filter((p): p is GraphNode => !!p && p.type === "원문");
+    for (const p of pages) lines.push(`\n# 원문 ${p.label} (${p.id})\n${(p.text || "").slice(0, 6000)}`);
+    return lines.filter(Boolean).join("\n");
+  }
+
+  private neighbours(id: string) {
+    const n = this.byId.get(id);
+    const pre = (n && n.path ? n.path.split("/").slice(0, 4).join("/") : "") + "/";
+    return this.data.nodes.filter((x) => x.type === "개념" && x.id !== id && (x.path || "").startsWith(pre)).map((x) => x.label);
+  }
+
+  /* ---------- picking ---------- */
+  private pick(id: string, lv: number | "OX"): BankQuestion | null {
+    const all = [...this.bank.questions, ...this.gen].filter((q) => q.concept === id && q.lv === lv);
+    const lastOk = (q: BankQuestion) => {
+      const mine = this.tries.filter((t) => t.q === q.ref && t.result === "○").map((t) => t.date);
+      return [q.lastOk, ...mine].filter((x): x is string => !!x).sort().pop() || null;
+    };
+    const seen = (q: BankQuestion) => !!q.lastResult || this.tries.some((t) => t.q === q.ref);
+    const ok = all.filter((q) => {
+      const d = lastOk(q);
+      return !d || daysSince(d) >= this.bank.spec.reuseAfterDays;
+    });
+    ok.sort((a, b) => Number(seen(a)) - Number(seen(b)));
+    return ok[0] || null;
+  }
+
+  /* ---------- making a question in the app (6.1-2) ---------- */
+  private async make(id: string, lv: number | "OX", status: (t: string) => void): Promise<BankQuestion> {
+    const sample = this.sample;
+    if (!sample) throw new Error("이 화면에서는 Claude를 부를 수 없어요");
+    const n = this.byId.get(id);
+    const label = n ? n.label : id;
+    const prev = [...this.bank.questions, ...this.gen].filter((q) => q.concept === id).map((q) => `${q.lv} · 정답 「${q.answer}」 · ${q.q.slice(0, 60)}`);
+    const rule =
+      lv === 1
+        ? "Lv.1 객관식 4지: 원문의 정의 · 설명(개념 이름은 ○○로 가림)을 주고 어떤 개념인지 고르게 하거나, 이 개념을 알아야 이웃 개념과 구별할 수 있는 문제. 정답이 개념 이름이 아닌 문제도 섞는다(이미 있는 문제의 정답이 개념 이름이면 이번에는 이웃 개념이 정답인 문제로)."
+        : lv === 2
+          ? "Lv.2 주관식: 원문의 정의 · 설명(개념 이름은 ○○로 가림)을 주고 개념 이름을 쓰게 함. 정답 = 개념 이름 원문 표기. 원문에 다른 표기가 있으면 허용 표기."
+          : lv === 3
+            ? "Lv.3 객관식 4지: 원문 문장 하나에서 시험에 나올 만한 핵심어(요건 · 효과 · 주체 · 숫자 · 구별 기준) 하나를 ( ____ )로 빼고 고르게 함. 보기는 원문에 있는 헷갈리기 쉬운 말. 조사 · 흔한 말은 빈칸으로 쓰지 않음."
+            : lv === 4
+              ? "Lv.4 주관식: Lv.3처럼 원문 문장의 핵심어를 ( ____ )로 빼고 직접 쓰게 함. 정답 원문 표기."
+              : lv === 5
+                ? "Lv.5 주관식: 「개념」을 설명해 보라고 함. 핵심요소 = 원문에서 이 개념을 설명하는 데 꼭 들어가야 할 요소 2~6개(원문 표기)."
+                : "OX: 원문 문장 하나를 그대로(정답 O) 또는 시험에 나올 만한 말 한 군데만 바꿔 분명히 틀리게(정답 X, 바뀐곳에 「원문 → 문제」)";
+    const ask = [
+      "너는 손해사정이론 공부 퀴즈 출제자다. 아래 [자료]에 있는 내용만으로 문제 하나를 만든다. 자료 밖 지식은 쓰지 않는다. 용어는 자료 표기 그대로(띄어쓰기 · 괄호까지).",
+      `개념: ${label}`,
+      `형식: ${rule}`,
+      "객관식이면 보기 4개는 모두 그럴듯해야 하고(같은 절의 이웃 개념 · 반대 개념 · 헷갈리는 요건), 정답은 하나뿐. 한 보기만 튀거나 정답만 길면 안 됨.",
+      `같은 절의 다른 개념(보기 후보): ${this.neighbours(id).slice(0, 20).join(", ") || "없음"}`,
+      `이미 있는 이 개념의 문제(겹치지 말 것, 같은 정답은 2개까지): ${prev.join(" / ") || "없음"}`,
+      '답은 JSON 하나만: {"문제": "...", "보기": ["...","...","...","..."] (객관식만, 아니면 []), "정답": "정답 보기 글자 그대로 또는 주관식 정답 또는 O/X", "허용": [], "핵심요소": [] (Lv.5만), "바뀐곳": "" (OX X만), "근거쪽": "근거가 된 원문 노트 이름 그대로(예: (2026-12-11) p59)"}',
+      "[자료]",
+      this.context(id),
+    ].join("\n");
+    const toQ = (v: unknown): BankQuestion => {
+      if (!isObj(v)) throw new Error("문제 형식이 아니에요");
+      const opts = strs(v["보기"]);
+      const q: BankQuestion = {
+        ref: `앱#A-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
+        concept: id,
+        lv,
+        q: str(v["문제"]),
+        opts,
+        answer: str(v["정답"]),
+        allow: strs(v["허용"]),
+        keys: strs(v["핵심요소"]),
+        changed: str(v["바뀐곳"]),
+        src: str(v["근거쪽"]),
+        lastOk: null,
+        lastResult: null,
+      };
+      const objective = lv === 1 || lv === 3;
+      if (!q.q || !q.answer) throw new Error("문제나 정답이 비었어요");
+      if (objective && (opts.length !== 4 || !opts.includes(q.answer) || new Set(opts).size !== 4)) throw new Error("보기 4개 · 정답 하나가 아니에요");
+      if ((lv === 3 || lv === 4) && !q.q.includes("____")) throw new Error("빈칸이 없어요");
+      if (lv === 5 && q.keys.length < 2) throw new Error("핵심 요소가 모자라요");
+      if (lv === "OX" && q.answer !== "O" && q.answer !== "X") throw new Error("OX 정답이 아니에요");
+      return q;
+    };
+    let reason = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      status(attempt ? "검증에서 걸려 다시 만드는 중…" : "Claude가 원문으로 문제를 만드는 중…");
+      let q: BankQuestion;
+      try {
+        q = toQ(await sample.json(ask + (reason ? `\n\n[앞 문제가 검증에서 걸린 이유] ${reason}` : ""), { modelTier: "default", cache: false }));
+      } catch (e) {
+        reason = e instanceof Error ? e.message : "형식 오류";
+        continue;
+      }
+      status("만든 문제를 원문과 대조해 검증하는 중…");
+      const check = await sample.json(
+        [
+          "너는 퀴즈 문제 검증자다. 아래 [자료]만 근거로 [문제]를 검사한다.",
+          "통과 조건: 정답이 자료와 맞음(표기 그대로) · 객관식은 정답이 하나뿐이고 다른 보기가 자료상 틀림 · 문제에 답이 드러나지 않음 · 내용을 몰라도 맞힐 수 있는 패턴(튀는 보기, 정답만 긴 보기)이 없음 · 빈칸은 핵심어 · OX X는 한 군데만 바뀌고 분명히 틀림 · Lv.5 핵심 요소가 자료의 요소.",
+          '답은 JSON 하나만: {"통과": true/false, "이유": "..."}',
+          "[문제]",
+          JSON.stringify({ 레벨: lv, 문제: q.q, 보기: q.opts, 정답: q.answer, 허용: q.allow, 핵심요소: q.keys, 바뀐곳: q.changed }),
+          "[자료]",
+          this.context(id),
+        ].join("\n"),
+        { modelTier: "default", cache: false },
+      );
+      if (isObj(check) && check["통과"] === true) {
+        this.gen.push(q);
+        if (this.db) {
+          const doc = q.ref.split("#")[1];
+          await this.db.collection("gen").doc(doc).set({ ...q, made: today(), from: "앱", moved: null });
+        }
+        return q;
+      }
+      reason = isObj(check) ? str(check["이유"]) || "검증 불통과" : "검증 응답 오류";
+    }
+    throw new Error("검증을 통과한 문제를 만들지 못했어요" + (reason ? `: ${reason}` : ""));
+  }
+
+  /* ---------- grading ---------- */
+  private async grade(q: BankQuestion, answer: string): Promise<{ score: number; memo: string }> {
+    if (q.lv === 1 || q.lv === 3) return { score: answer === q.answer ? 100 : 0, memo: "" };
+    if (q.lv === "OX") {
+      const a = answer.trim().toUpperCase();
+      return { score: a === q.answer ? 100 : 0, memo: q.answer === "X" && q.changed ? `바뀐 곳: ${q.changed}` : "" };
+    }
+    if ((q.lv === 2 || q.lv === 4) && [q.answer, ...q.allow].some((x) => norm(x) === norm(answer))) return { score: 100, memo: "" };
+    const sample = this.sample;
+    if (!sample) return { score: 0, memo: `정답은 「${q.answer}」 (Claude 채점을 쓸 수 없어 글자 비교로 채점)` };
+    const how =
+      q.lv === 5
+        ? `핵심 요소마다 답에 그 뜻이 들어 있는지 본다. 점수 = 들어간 요소 수 ÷ 전체 × 100(반올림). 메모 = 빠진 요소(원문 표기). 핵심 요소: ${q.keys.join(" / ")}`
+        : `정답 「${q.answer}」(허용: ${q.allow.join(", ") || "없음"}). 표기가 같으면 100, 뜻은 맞는데 표기가 다르면 50(메모: 원문은 「…」), 아니면 0.`;
+    const v = await sample.json(
+      [
+        "너는 손해사정이론 퀴즈 채점자다. [자료]만 근거로 채점한다. 학생의 답은 고치지 않는다.",
+        `문제: ${q.q}`,
+        `학생의 답: ${answer}`,
+        `채점: ${how}`,
+        '답은 JSON 하나만: {"점수": 0~100, "메모": "..."}',
+        "[자료]",
+        this.context(q.concept),
+      ].join("\n"),
+      { modelTier: "default", cache: false },
+    );
+    const score = isObj(v) && typeof v["점수"] === "number" ? Math.max(0, Math.min(100, Math.round(v["점수"]))) : 0;
+    return { score, memo: isObj(v) ? str(v["메모"]) : "" };
+  }
+
+  private async record(q: BankQuestion, answer: string, score: number, memo: string) {
+    const t: Try = {
+      date: today(),
+      time: nowTime(),
+      concept: q.concept,
+      q: q.ref,
+      lv: q.lv,
+      answer,
+      result: score >= 100 ? "○" : score > 0 ? "△" : "✕",
+      score,
+      memo,
+      synced: false,
+    };
+    this.tries.push(t);
+    if (this.db) {
+      try {
+        await this.db.collection("tries").doc().set({ ...t });
+      } catch {
+        memo += " (저장 실패: 이 화면에서만 반영)";
+      }
+    }
+    return t;
+  }
+
+  /* ---------- the view ---------- */
+  render(id: string, el: HTMLElement, ctx: StudyContext) {
+    const n = this.byId.get(id);
+    const label = n ? n.label : id;
+    const tabs = el.createDiv({ cls: "stabs" });
+    const body = el.createDiv({ cls: "sbody" });
+    let mode: "quiz" | "ox" | "ask" = "quiz";
+    const show = () => {
+      tabs.empty();
+      for (const [k, t] of [["quiz", "문제 풀기"], ["ox", "OX"], ["ask", "물어보기"]] as const) {
+        const b = tabs.createEl("button", { text: t, cls: mode === k ? "on" : "", attr: { "aria-pressed": String(mode === k) } });
+        b.addEventListener("click", () => {
+          mode = k;
+          show();
+        });
+      }
+      body.empty();
+      if (mode === "ask") this.renderAsk(id, label, body);
+      else void this.renderQuiz(id, label, body, ctx, mode === "ox");
+    };
+    show();
+  }
+
+  private async renderQuiz(id: string, label: string, el: HTMLElement, ctx: StudyContext, ox: boolean) {
+    await this.ready;
+    const st = this.quizOf(id);
+    const lv: number | "OX" = ox ? "OX" : st ? st.lv : 1;
+    if (!ox) {
+      const ladder = el.createDiv({ cls: "ladder" });
+      for (let l = 1; l <= 5; l++) {
+        const c = ladder.createDiv({ cls: l < (st ? st.lv : 1) ? "pass" : l === lv ? "cur" : "" });
+        c.createEl("b", { text: `Lv.${l}` });
+        c.createSpan({ text: LEVELS[l] });
+        c.createEl("small", { text: KIND[l] });
+      }
+      el.createEl("p", { cls: "s", text: `지금 Lv.${lv} · 정답률 ${st && st.acc != null ? st.acc + "%" : "-"} · 최근 ${this.bank.spec.window}문제 ${this.bank.spec.upAvg}% 이상(${this.bank.spec.upMinDays}일 이상)이면 다음 레벨` });
+    } else el.createEl("p", { cls: "s", text: "원문 문장이 그대로면 O, 한 군데 바뀌었으면 X. 레벨 · 정답률과 따로 세요." });
+    const box = el.createDiv({ cls: "qz" });
+    const msg = box.createEl("p", { cls: "s", text: "문제를 고르는 중…" });
+    let q = this.pick(id, lv);
+    if (!q) {
+      try {
+        q = await this.make(id, lv, (t) => msg.setText(t));
+      } catch (e) {
+        msg.setText((e instanceof Error ? e.message : String(e)) + " · 채팅에서 「퀴즈 " + label + "」로 풀 수 있어요");
+        return;
+      }
+    }
+    msg.remove();
+    const cur = q;
+    box.createEl("p", { cls: "qq", text: `${ox ? "OX" : `Lv.${lv} ${LEVELS[lv as number]}`}${cur.ref.startsWith("앱#") ? " · 앱에서 만든 문제" : ""}` });
+    box.createDiv({ cls: "qd", text: cur.q.replace(/<br>/g, "\n") });
+    const finish = async (answer: string, shown: string) => {
+      const waiting = box.createEl("p", { cls: "s", text: cur.lv === 5 || cur.lv === 2 || cur.lv === 4 ? "Claude가 원문으로 채점하는 중…" : "" });
+      const g = await this.grade(cur, answer);
+      waiting.remove();
+      const t = await this.record(cur, shown, g.score, g.memo);
+      ctx.refresh();
+      const fb = box.createDiv({ cls: "fb " + (t.result === "○" ? "good" : t.result === "△" ? "half" : "bad") });
+      fb.createEl("b", { text: t.result === "○" ? "맞았어요" : t.result === "△" ? `일부 맞았어요 · ${t.score}점` : "틀렸어요" });
+      fb.createDiv({ text: cur.lv === 5 ? `핵심 요소: ${cur.keys.join(" · ")}` : `정답: ${cur.answer}` });
+      if (g.memo) fb.createDiv({ cls: "s", text: g.memo });
+      if (cur.src) fb.createDiv({ cls: "cloc", text: `근거: ${clean(cur.src).replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, "")}` });
+      const after = this.quizOf(id);
+      if (!ox && after && st && after.lv !== st.lv) fb.createDiv({ cls: "lvup", text: `Lv.${st.lv} → Lv.${after.lv}` });
+      const row = fb.createDiv({ cls: "qact" });
+      row.createEl("button", { text: "다음 문제" }).addEventListener("click", () => {
+        el.empty();
+        void this.renderQuiz(id, label, el, ctx, ox);
+      });
+      row.createEl("button", { text: "개념 카드로" }).addEventListener("click", () => ctx.back());
+    };
+    if (cur.lv === 1 || cur.lv === 3 || cur.lv === "OX") {
+      const list = box.createDiv({ cls: "opts" });
+      const opts = cur.lv === "OX" ? ["O", "X"] : shuffle(cur.opts);
+      opts.forEach((t, i) => {
+        const b = list.createEl("button", { text: cur.lv === "OX" ? t : `${i + 1}. ${t}` });
+        b.addEventListener("click", () => {
+          list.querySelectorAll("button").forEach((x) => (x.disabled = true));
+          b.addClass(t === cur.answer ? "right" : "wrong");
+          list.querySelectorAll("button").forEach((x, j) => {
+            if (opts[j] === cur.answer) x.addClass("right");
+          });
+          void finish(t, cur.lv === "OX" ? t : `${i + 1}(${t})`);
+        });
+      });
+      return;
+    }
+    const input = cur.lv === 5 ? box.createEl("textarea", { attr: { rows: "5", placeholder: "자유롭게 설명" } }) : box.createEl("input", { attr: { type: "text", placeholder: "답" } });
+    const send = box.createEl("button", { cls: "qsend", text: "채점" });
+    send.addEventListener("click", () => {
+      const a = input.value.trim();
+      if (!a) return;
+      send.disabled = true;
+      input.disabled = true;
+      void finish(a, a);
+    });
+  }
+
+  private renderAsk(id: string, label: string, el: HTMLElement) {
+    el.createEl("p", { cls: "s", text: `「${label}」 노트와 원문만 근거로 답해요. 근거 없는 말은 ⚠로 표시돼요. 대화는 이 화면에서만 이어져요.` });
+    const log = el.createDiv({ cls: "chat" });
+    const input = el.createEl("textarea", { attr: { rows: "3", placeholder: "궁금한 것을 물어보세요" } });
+    const send = el.createEl("button", { cls: "qsend", text: "보내기" });
+    const msgs: Msg[] = [];
+    const head = [
+      "너는 손해사정이론 공부를 돕는 튜터다. 아래 [자료](개념 노트와 원문 노트)만 근거로 한국어로 짧게 답한다.",
+      "규칙: 맞다 · 틀리다 · 설명마다 근거 쪽(예: p59)을 붙인다. 자료에 없는 예시 · 비유 · 일반 지식을 말할 때는 그 문장 앞에 「⚠ 근거 없는 예시 — 교재에 없음, 참고만」을 붙인다. 자료에서 확인할 수 없는 질문이면 「올린 원문에서 확인 불가」라고 한다. 용어는 자료 표기 그대로.",
+      "[자료]",
+      this.context(id),
+      "",
+      "[질문]",
+    ].join("\n");
+    const go = async () => {
+      const text = input.value.trim();
+      if (!text) return;
+      await this.ready;
+      if (!this.sample) {
+        log.createDiv({ cls: "s", text: "이 화면에서는 Claude를 부를 수 없어요" });
+        return;
+      }
+      input.value = "";
+      send.disabled = true;
+      msgs.push({ role: "user", content: text });
+      log.createDiv({ cls: "me", text });
+      const out = log.createDiv({ cls: "ai", text: "…" });
+      const conv = msgs.map((m, i) => (i === 0 ? { role: m.role, content: head + m.content } : m));
+      try {
+        const r = await this.sample(conv, { onText: (p) => out.setText(p.text), cache: false });
+        out.setText(r.text);
+        msgs.push({ role: "assistant", content: r.text });
+      } catch {
+        out.setText("지금은 답을 받을 수 없어요. 잠시 뒤 다시 해 주세요.");
+        msgs.pop();
+      }
+      send.disabled = false;
+    };
+    send.addEventListener("click", () => void go());
+  }
+}
