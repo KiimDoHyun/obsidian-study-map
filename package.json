@@ -1,20 +1,26 @@
 {
   "name": "obsidian-study-map",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
-  "description": "Obsidian plugin: 공부 지도 (큰 그림 지도) with in-card note previews",
+  "description": "Obsidian plugin: a big-picture study map with in-card note previews",
   "scripts": {
-    "port": "python3 scripts/port_template.py",
     "build": "node esbuild.config.mjs",
-    "check": "tsc --noEmit"
+    "build:web": "node esbuild.config.mjs --web",
+    "check": "tsc --noEmit",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@types/d3": "^7.4.3",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.24.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "obsidian": "latest",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.75.0"
   },
   "dependencies": {
     "d3": "7.9.0"
-  }
+  },
+  "license": "MIT"
 }

@@ -1,19 +1,17 @@
-// 공부 지도 플러그인: 볼트의 공부 그래프 데이터로 큰 그림 지도를 옵시디언 보기(탭) 안에 띄우고,
-// 개념 카드 안에서 원문 · 복습 · 기출 · 오답 노트를 옵시디언 모양 그대로 보여 준다.
-// 지도 자체(모양 · 동작)는 볼트의 도구/그래프/template.html이 기준이고, src/map.generated.*는 거기서 옮긴 것이다.
-import {
-  App, Component, ItemView, MarkdownRenderer, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf, normalizePath,
-} from "obsidian";
-// @ts-ignore 자동 생성 JS
-import { mountMap } from "./map.generated.js";
-// @ts-ignore esbuild text loader 없이 문자열로 가져오려고 아래 build 단계에서 처리
-import SKELETON from "./map.skeleton.html";
+// Study Map: shows the vault's big-picture study map in an Obsidian view, and draws the vault's own notes
+// (source pages, reviews, questions, wrong answers) inside the concept card.
+// The map itself lives in src/map/ and reads one JSON data file that the vault builds.
+import { App, Component, ItemView, MarkdownRenderer, Notice, Plugin, PluginSettingTab, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
+import type { SettingDefinitionItem } from "obsidian";
+import { mountMap } from "./map/map";
+import type { MapApi, MapData } from "./map/types";
 
 const VIEW = "study-map";
+const HIDE_KEY = "study-map-hide";
 
 interface Settings {
-  dataPath: string;   // 지도 데이터 JSON (볼트가 build_graph.py로 만듦)
-  wrongPath: string;  // 퀴즈 오답노트
+  dataPath: string;
+  wrongPath: string;
   openIn: "tab" | "split";
 }
 const DEFAULTS: Settings = {
@@ -22,20 +20,44 @@ const DEFAULTS: Settings = {
   openIn: "tab",
 };
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown, d: string) => (typeof v === "string" && v.trim() ? v : d);
+
+function toSettings(raw: unknown): Settings {
+  const r = isRecord(raw) ? raw : {};
+  return {
+    dataPath: str(r.dataPath, DEFAULTS.dataPath),
+    wrongPath: str(r.wrongPath, DEFAULTS.wrongPath),
+    openIn: r.openIn === "split" ? "split" : "tab",
+  };
+}
+
+/** Checks the parts the map needs; the rest of each node is optional. */
+function toMapData(raw: unknown): MapData {
+  if (!isRecord(raw)) throw new Error("지도 데이터가 JSON 객체가 아니에요.");
+  for (const k of ["nodes", "edges", "toc"]) {
+    if (!Array.isArray(raw[k])) throw new Error(`지도 데이터에 「${k}」가 없어요. 볼트의 build_graph.py가 최신인지 확인해 주세요.`);
+  }
+  if (!isRecord(raw.skeleton)) throw new Error("지도 데이터에 「skeleton」이 없어요. 볼트의 build_graph.py가 최신인지 확인해 주세요.");
+  return raw as unknown as MapData;
+}
+
 export default class StudyMapPlugin extends Plugin {
-  settings: Settings = DEFAULTS;
+  settings: Settings = { ...DEFAULTS };
 
   async onload() {
-    this.settings = Object.assign({}, DEFAULTS, await this.loadData());
+    this.settings = toSettings(await this.loadData());
     this.registerView(VIEW, (leaf) => new StudyMapView(leaf, this));
-    this.addRibbonIcon("map", "공부 지도 열기", () => this.open());
-    this.addCommand({ id: "open", name: "공부 지도 열기", callback: () => this.open() });
+    this.addRibbonIcon("map", "공부 지도 열기", () => void this.open());
+    this.addCommand({ id: "open", name: "공부 지도 열기", callback: () => void this.open() });
     this.addCommand({ id: "reload", name: "공부 지도 다시 읽기", callback: () => this.reloadViews() });
     this.addSettingTab(new StudyMapSettings(this.app, this));
-    // 볼트에서 그래프 파일이 바뀌면(Pull · 그래프 갱신) 지도를 다시 그림
-    this.registerEvent(this.app.vault.on("modify", (f) => {
-      if (f.path === normalizePath(this.settings.dataPath)) this.reloadViews();
-    }));
+    // Redraw when the data file changes (git pull, graph rebuild).
+    this.registerEvent(
+      this.app.vault.on("modify", (f) => {
+        if (f.path === normalizePath(this.settings.dataPath)) this.reloadViews();
+      }),
+    );
   }
 
   async open() {
@@ -45,114 +67,152 @@ export default class StudyMapPlugin extends Plugin {
       leaf = ws.getLeaf("tab");
       await leaf.setViewState({ type: VIEW, active: true });
     }
-    ws.revealLeaf(leaf);
+    await ws.revealLeaf(leaf);
   }
 
   reloadViews() {
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) (leaf.view as StudyMapView).mount();
-  }
-
-  /** 지도 데이터를 읽는다: 기본은 JSON 파일 하나. (예전 방식: 데이터가 든 .html도 읽을 수 있음) */
-  async readData(): Promise<any> {
-    const path = normalizePath(this.settings.dataPath);
-    const f = this.app.vault.getAbstractFileByPath(path);
-    if (!(f instanceof TFile)) throw new Error(`지도 데이터 파일이 없어요: ${this.settings.dataPath}\n볼트에서 build_graph.py(「그래프 갱신」)로 만들고 Pull해 주세요.`);
-    const text = await this.app.vault.cachedRead(f);
-    let data: any;
-    if (f.extension === "json") data = JSON.parse(text);
-    else {
-      const m = text.match(/<script type="application\/json" id="graph-data">([\s\S]*?)<\/script>/);
-      if (!m) throw new Error("이 파일 안에 지도 데이터가 없어요. 설정에서 「지도 데이터 파일」을 확인해 주세요.");
-      data = JSON.parse(m[1].replace(/<\\\//g, "</"));
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) {
+      const view = leaf.view;
+      if (view instanceof StudyMapView) void view.mount();
     }
-    for (const k of ["nodes", "edges", "toc", "skeleton"]) if (!data[k]) throw new Error(`지도 데이터에 「${k}」가 없어요. 볼트의 build_graph.py가 최신인지 확인해 주세요.`);
-    return data;
   }
 
-  /** 파일 이름(노드 id)으로 볼트 노트 찾기 */
+  async readData(): Promise<MapData> {
+    const f = this.app.vault.getAbstractFileByPath(normalizePath(this.settings.dataPath));
+    if (!(f instanceof TFile)) {
+      throw new Error(`지도 데이터 파일이 없어요: ${this.settings.dataPath}\n볼트에서 build_graph.py(「그래프 갱신」)로 만들고 Pull해 주세요.`);
+    }
+    const parsed: unknown = JSON.parse(await this.app.vault.cachedRead(f));
+    return toMapData(parsed);
+  }
+
+  /** A vault note by file name (the map's node id). */
   find(id: string): TFile | null {
     return this.app.metadataCache.getFirstLinkpathDest(id, "");
   }
 
   async openNote(id: string) {
     const f = this.find(id);
-    if (!f) { new Notice(`노트를 찾을 수 없어요: ${id}`); return; }
-    const leaf = this.settings.openIn === "split" ? this.app.workspace.getLeaf("split") : this.app.workspace.getLeaf("tab");
-    await leaf.openFile(f);
+    if (!f) {
+      new Notice(`노트를 찾을 수 없어요: ${id}`);
+      return;
+    }
+    await this.app.workspace.getLeaf(this.settings.openIn === "split" ? "split" : "tab").openFile(f);
   }
 
-  async saveSettings() { await this.saveData(this.settings); }
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
 }
 
 class StudyMapView extends ItemView {
   plugin: StudyMapPlugin;
-  root: HTMLElement | null = null;
-  notes = new Component();   // 카드 안에 그린 노트들의 수명
+  api: MapApi | null = null;
+  notes = new Component(); // lifetime of the notes drawn inside the card
   lastKey = "";
 
-  constructor(leaf: WorkspaceLeaf, plugin: StudyMapPlugin) { super(leaf); this.plugin = plugin; }
-  getViewType() { return VIEW; }
-  getDisplayText() { return "공부 지도"; }
-  getIcon() { return "map"; }
+  constructor(leaf: WorkspaceLeaf, plugin: StudyMapPlugin) {
+    super(leaf);
+    this.plugin = plugin;
+  }
+  getViewType() {
+    return VIEW;
+  }
+  getDisplayText() {
+    return "공부 지도";
+  }
+  getIcon() {
+    return "map";
+  }
 
-  async onOpen() { this.addChild(this.notes); await this.mount(); }
-  async onClose() { this.unmount(); }
+  async onOpen() {
+    this.addChild(this.notes);
+    await this.mount();
+  }
+  async onClose() {
+    this.unmount();
+    return Promise.resolve();
+  }
 
   unmount() {
-    const r = this.root as any;
-    if (r && r.smCleanup) r.smCleanup();
-    this.notes.unload(); this.notes = new Component(); this.addChild(this.notes);
+    if (this.api) this.api.destroy();
+    this.api = null;
+    this.removeChild(this.notes);
+    this.notes = new Component();
+    this.addChild(this.notes);
     this.contentEl.empty();
-    this.root = null;
   }
 
   async mount() {
     this.unmount();
     const root = this.contentEl.createDiv({ cls: "sm-root" });
-    this.root = root;
-    root.innerHTML = SKELETON;
-    let data: any;
-    try { data = await this.plugin.readData(); }
-    catch (e: any) { root.querySelector("#msg")!.textContent = String(e.message || e); return; }
-    const p = this.plugin;
-    mountMap(root, data, {
+    let data: MapData;
+    try {
+      data = await this.plugin.readData();
+    } catch (e) {
+      root.createDiv({ cls: "sm-empty", text: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    const app = this.app;
+    this.api = mountMap(root, data, {
       startKey: this.lastKey,
-      onFocus: (k: string) => { this.lastKey = k; },
-      openNote: (id: string) => p.openNote(id),
-      renderNote: (id: string, el: HTMLElement) => this.renderNote(id, el),
-      renderWrong: (id: string, el: HTMLElement) => this.renderWrong(id, el),
+      onFocus: (k) => {
+        this.lastKey = k;
+      },
+      load: (k) => (app.loadLocalStorage(k === "map.hide" ? HIDE_KEY : k) === "1" ? "1" : null),
+      save: (k, v) => app.saveLocalStorage(k === "map.hide" ? HIDE_KEY : k, v),
+      openNote: (id) => this.plugin.openNote(id),
+      renderNote: (id, el) => this.renderNote(id, el),
+      renderWrong: (id, el) => this.renderWrong(id, el),
     });
   }
 
-  /** 카드 안에 볼트 노트를 옵시디언 렌더러로 그린다. 노트 속 [[링크]]를 누르면 그 노트를 연다. */
+  /** Draws a vault note inside the card with Obsidian's renderer. Links in it open the linked note. */
   async renderNote(id: string, el: HTMLElement) {
     const f = this.plugin.find(id);
     el.empty();
-    if (!f) { el.createDiv({ cls: "sm-empty", text: `노트를 찾을 수 없어요: ${id}` }); return; }
+    if (!f) {
+      el.createDiv({ cls: "sm-empty", text: `노트를 찾을 수 없어요: ${id}` });
+      return;
+    }
     el.addClass("markdown-rendered");
     const text = await this.app.vault.cachedRead(f);
     await MarkdownRenderer.render(this.app, text.replace(/^---\n[\s\S]*?\n---\n/, ""), el, f.path, this.notes);
     this.bindLinks(el, f.path);
   }
 
-  /** 오답노트에서 이 개념이 나오는 표 줄만 모아 그린다. */
+  /** Draws only the rows of the wrong-answer note that mention this concept. */
   async renderWrong(id: string, el: HTMLElement) {
     el.empty();
     const f = this.app.vault.getAbstractFileByPath(normalizePath(this.plugin.settings.wrongPath));
-    if (!(f instanceof TFile)) { el.createDiv({ cls: "sm-empty", text: "오답노트가 없어요" }); return; }
+    if (!(f instanceof TFile)) {
+      el.createDiv({ cls: "sm-empty", text: "오답노트가 없어요" });
+      return;
+    }
     const lines = (await this.app.vault.cachedRead(f)).split("\n");
     const out: string[] = [];
     let head: string[] = [];
     const hit = (l: string) => l.includes(`[[${id}]]`) || l.includes(`[[${id}|`) || l.includes(`[[${id}#`);
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      if (/^\|.*\|\s*$/.test(l) && /^\|\s*:?-{2,}/.test(lines[i + 1] || "")) { head = [l, lines[i + 1]]; i++; continue; }
-      if (hit(l)) {
-        if (l.startsWith("|")) { if (head.length) { out.push("", ...head); head = []; } out.push(l); }
-        else out.push("", l);
+      if (/^\|.*\|\s*$/.test(l) && /^\|\s*:?-{2,}/.test(lines[i + 1] || "")) {
+        head = [l, lines[i + 1]];
+        i++;
+        continue;
       }
+      if (!hit(l)) continue;
+      if (l.startsWith("|")) {
+        if (head.length) {
+          out.push("", ...head);
+          head = [];
+        }
+        out.push(l);
+      } else out.push("", l);
     }
-    if (!out.length) { el.createDiv({ cls: "sm-empty", text: "이 개념의 오답 기록이 없어요" }); return; }
+    if (!out.length) {
+      el.createDiv({ cls: "sm-empty", text: "이 개념의 오답 기록이 없어요" });
+      return;
+    }
     el.addClass("markdown-rendered");
     await MarkdownRenderer.render(this.app, out.join("\n"), el, f.path, this.notes);
     this.bindLinks(el, f.path);
@@ -162,8 +222,8 @@ class StudyMapView extends ItemView {
     el.querySelectorAll("a.internal-link").forEach((a) => {
       a.addEventListener("click", (ev) => {
         ev.preventDefault();
-        const href = (a as HTMLElement).getAttribute("data-href") || a.textContent || "";
-        this.app.workspace.openLinkText(href, from, "tab");
+        const href = a.getAttribute("data-href") || a.textContent || "";
+        void this.app.workspace.openLinkText(href, from, "tab");
       });
     });
   }
@@ -171,16 +231,38 @@ class StudyMapView extends ItemView {
 
 class StudyMapSettings extends PluginSettingTab {
   plugin: StudyMapPlugin;
-  constructor(app: App, plugin: StudyMapPlugin) { super(app, plugin); this.plugin = plugin; }
-  display() {
-    const { containerEl: c } = this;
-    c.empty();
-    new Setting(c).setName("지도 데이터 파일").setDesc("볼트가 만드는 지도 데이터 JSON(볼트 안 경로). 이 파일만 있으면 지도가 그려져요.")
-      .addText((t) => t.setValue(this.plugin.settings.dataPath).onChange(async (v) => { this.plugin.settings.dataPath = v; await this.plugin.saveSettings(); }));
-    new Setting(c).setName("오답노트").setDesc("카드의 「오답」에서 읽을 노트")
-      .addText((t) => t.setValue(this.plugin.settings.wrongPath).onChange(async (v) => { this.plugin.settings.wrongPath = v; await this.plugin.saveSettings(); }));
-    new Setting(c).setName("「열기」로 노트를 여는 곳")
-      .addDropdown((d) => d.addOption("tab", "새 탭").addOption("split", "옆 칸").setValue(this.plugin.settings.openIn)
-        .onChange(async (v) => { this.plugin.settings.openIn = v as Settings["openIn"]; await this.plugin.saveSettings(); }));
+  constructor(app: App, plugin: StudyMapPlugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        name: "지도 데이터 파일",
+        desc: "볼트가 만드는 지도 데이터 JSON(볼트 안 경로). 이 파일만 있으면 지도가 그려져요.",
+        control: { type: "file", key: "dataPath", defaultValue: DEFAULTS.dataPath, filter: (f) => f.extension === "json" },
+      },
+      {
+        name: "오답노트",
+        desc: "카드의 「오답」에서 읽을 노트",
+        control: { type: "file", key: "wrongPath", defaultValue: DEFAULTS.wrongPath, filter: (f) => f.extension === "md" },
+      },
+      {
+        name: "「열기」로 노트를 여는 곳",
+        control: { type: "dropdown", key: "openIn", defaultValue: DEFAULTS.openIn, options: { tab: "새 탭", split: "옆 칸" } },
+      },
+    ];
+  }
+
+  getControlValue(key: string): unknown {
+    const s = this.plugin.settings;
+    return key === "dataPath" ? s.dataPath : key === "wrongPath" ? s.wrongPath : key === "openIn" ? s.openIn : undefined;
+  }
+
+  async setControlValue(key: string, value: unknown) {
+    this.plugin.settings = toSettings({ ...this.plugin.settings, [key]: value });
+    await this.plugin.saveSettings();
+    if (key === "dataPath") this.plugin.reloadViews();
   }
 }

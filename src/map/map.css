@@ -1,19 +1,20 @@
-/* 자동 생성: scripts/port_template.py (원본: 볼트 도구/그래프/template.html) */
+/* Study Map: map styles. One file for both hosts (Obsidian plugin and the vault web page).
+   Colors are CSS variables on .sm-root; .theme-dark on an ancestor switches to the dark values. */
+.sm-root{position:relative;display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-interface,Pretendard),"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
 .sm-root{--bg:#ffffff;--ink:#121212;--sub:#5a6670;--rule:#d5dee3;--pale:#eef3f5;--red:#e3120b;--slate:#2e6f8e;--gray:#8a96a0;--hi:#fff3c4;--gold:#9a6a00;color-scheme:light}
 .theme-dark .sm-root{--bg:#10191e;--ink:#e9eef1;--sub:#9fb0ba;--rule:#2c3b44;--pale:#18252c;--red:#ff5a4e;--slate:#6fb3d3;--gray:#7d8d97;--hi:#4a3f12;--gold:#e0a92a;color-scheme:dark}
 .sm-root *{box-sizing:border-box;min-width:0}
 .sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",Georgia,serif;font-weight:600;line-height:1.2;margin:0}
 .sm-root button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 .sm-root :focus-visible{outline:2px solid var(--slate);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.sm-root *,.sm-root *::before,.sm-root *::after{animation:none!important;transition:none!important}}
 .sm-root #top{flex:none;border-bottom:1px solid var(--ink);background:var(--bg);z-index:3}
 .sm-root .row{display:flex;align-items:center;gap:8px;padding:8px 10px}
 .sm-root .row+.row{padding-top:0}
 .sm-root #up,.sm-root #home{height:44px;border:1px solid var(--rule);border-radius:10px;flex:none;font-size:13px;color:var(--sub);padding:0 10px}
 .sm-root #up{width:44px;font-size:22px;color:var(--ink);padding:0;display:grid;place-items:center}
 .sm-root #up:disabled{opacity:.35}
-.sm-root #bc{flex:1;display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:2px 0}
-.sm-root #bc::-webkit-scrollbar{display:none}
+.sm-root #bc{flex:1;display:flex;gap:4px;align-items:center;overflow-x:auto;white-space:nowrap;padding:2px 0 24px;margin-bottom:-22px}
+.sm-root #top .row:first-child{overflow:hidden}
 .sm-root #bc button{flex:none;min-height:40px;padding:0 10px;border:1px solid var(--rule);border-radius:999px;font-size:14px;color:var(--slate);max-width:60vw;overflow:hidden;text-overflow:ellipsis}
 .sm-root #bc button.cur{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .sm-root #bc i{flex:none;font-style:normal;color:var(--sub);font-size:13px}
@@ -93,7 +94,7 @@
 .sm-root details.blk>div{padding:0 14px 14px;font-size:15px}
 .sm-root .src h4{font-size:15px;margin:14px 0 4px}
 .sm-root .src p{margin:6px 0}
-.sm-root .src u{text-decoration-color:var(--red);text-decoration-thickness:2px}
+.sm-root .src .ul{border-bottom:2px solid var(--red)}
 .sm-root .src mark{background:none;border:1.5px solid var(--red);border-radius:10px;padding:0 3px;color:inherit}
 .sm-root .src sup{color:var(--red);font-size:11px}
 .sm-root .src .memo{font-size:13px;color:var(--gray);border-left:2px solid var(--rule);padding-left:8px;margin:4px 0}

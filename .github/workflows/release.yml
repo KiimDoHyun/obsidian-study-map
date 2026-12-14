@@ -1,5 +1,6 @@
-# main에 올라온 manifest.json의 version으로 릴리스를 만든다(같은 버전 릴리스가 이미 있으면 건너뜀).
-# 릴리스에 main.js · manifest.json · styles.css를 붙이고, BRAT 플러그인이 여기서 설치 · 업데이트한다.
+# Builds a release named after manifest.json's version when main changes it (skips a version that already exists).
+# Attaches main.js, manifest.json and styles.css, uses that version's CHANGELOG.md section as the notes,
+# and records build provenance attestations for the attached files.
 name: release
 on:
   push:
@@ -8,6 +9,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,10 +19,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: 버전 읽기
+      - name: Read version
         id: v
         run: echo "version=$(node -p "require('./manifest.json').version")" >> "$GITHUB_OUTPUT"
-      - name: 이미 있는 릴리스인지
+      - name: Release already exists?
         id: exists
         env:
           GH_TOKEN: ${{ github.token }}
@@ -27,12 +30,25 @@ jobs:
           if gh release view "${{ steps.v.outputs.version }}" >/dev/null 2>&1; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
       - if: steps.exists.outputs.yes != '1'
         run: npm ci && npm run build
+      - name: Release notes from CHANGELOG.md
+        if: steps.exists.outputs.yes != '1'
+        run: |
+          awk -v v="## ${{ steps.v.outputs.version }}" '$0==v{on=1;next} /^## /{if(on)exit} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for ${{ steps.v.outputs.version }}"; exit 1; }
+      - if: steps.exists.outputs.yes != '1'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
       - if: steps.exists.outputs.yes != '1'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.version }}
           name: ${{ steps.v.outputs.version }}
           target_commitish: ${{ github.sha }}
+          body_path: notes.md
           files: |
             main.js
             manifest.json
