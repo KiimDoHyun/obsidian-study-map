@@ -43,4 +43,4 @@ npm run build     # main.js · styles.css
 | `scripts/port_template.py` | 볼트 지도 페이지를 플러그인 코드로 옮김(바꾸는 곳은 스크립트 안 표에만) |
 | `src/map.generated.js` · `.css` · `map.skeleton.html` | 자동 생성 |
 
-릴리스: `manifest.json`과 `versions.json`의 버전을 올리고 같은 이름의 태그(예: `0.1.1`)를 올리면 GitHub Actions가 빌드해 릴리스를 만듭니다.
+릴리스: `manifest.json`과 `versions.json`의 버전을 올려 main에 올리면 GitHub Actions가 빌드해 그 버전 이름으로 태그 · 릴리스를 만듭니다(Actions 탭에서 「release」를 직접 돌려도 됨).
