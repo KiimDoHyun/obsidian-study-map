@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.4.3
+
+- Softer term bubbles and tooltips: dark grey with light grey text instead of black with white.
+
 ## 0.4.2
 
 - Terms: in a concept card, other concepts named in the summary, details or table get a dotted underline; press (or Enter) for a dark bubble with the term's one-line summary from its own note, its page and "개념 설명 ›". Matches the note's [[links]] first, then concept names and frontmatter `aliases`.
