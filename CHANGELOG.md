@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.4.2
+
+- Terms: in a concept card, other concepts named in the summary, details or table get a dotted underline; press (or Enter) for a dark bubble with the term's one-line summary from its own note, its page and "개념 설명 ›". Matches the note's [[links]] first, then concept names and frontmatter `aliases`.
+
 ## 0.4.1
 
 - Web app: "▶ 랜덤 공부" opens a menu to pick the difficulty of the whole random study (쉬움 = OX, 중간 = OX · multiple choice · blanks, 어려움 = all); every concept of that study uses it. A concept's own "공부하기" mixes every kind and asks nothing.

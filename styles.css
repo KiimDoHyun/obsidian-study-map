@@ -227,6 +227,15 @@
 .sm-root #home[data-tip]::before{left:auto;right:0}
 .sm-root [data-tip]:hover::before,.sm-root [data-tip]:focus-visible::before{opacity:1}
 .sm-root #up:disabled::before{content:"맨 위예요"}
+/* Terms (spec 2.2): another concept named in the card; press for its one-line summary. */
+.sm-root .term{text-decoration:underline dotted var(--slate);text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:pointer;border-radius:3px}
+.sm-root .term:hover,.sm-root .term:focus-visible{background:var(--pale);outline:none}
+.sm-root .tpop{position:absolute;z-index:8;width:280px;max-width:calc(100% - 16px);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgb(0 0 0/.25);font-size:13px;line-height:1.55}
+.sm-root .tpop b{display:block;font-size:14px;margin-bottom:4px;color:var(--bg)}
+.sm-root .tpop p{margin:0;color:var(--bg)}
+.sm-root .tprow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:12px;color:var(--bg);opacity:.85}
+.sm-root .tprow button{position:relative;min-height:28px;border:1px solid var(--bg);border-radius:8px;background:none;color:var(--bg);font-size:12px;font-weight:600;padding:0 8px}
+.sm-root .tprow button::after{content:"";position:absolute;top:-6px;bottom:-6px;left:0;right:0}
 /* Plugin only: seat the map inside an Obsidian view. */
 .workspace-leaf-content[data-type="study-map"] .view-content{padding:0;overflow:hidden}
 .sm-root h1,.sm-root h2,.sm-root h3{font-family:"Noto Serif KR",var(--font-text,Georgia),serif}

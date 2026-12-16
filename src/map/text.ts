@@ -46,7 +46,7 @@ export function inline(parent: HTMLElement, s: string, marks = false): void {
 }
 
 /** A markdown table as a scrollable <table>. */
-export function mdTable(parent: HTMLElement, t: string): void {
+export function mdTable(parent: HTMLElement, t: string, cell: (el: HTMLElement, s: string) => void = (el, s) => inline(el, s)): void {
   const rows = t
     .trim()
     .split("\n")
@@ -56,7 +56,7 @@ export function mdTable(parent: HTMLElement, t: string): void {
   const table = parent.createDiv({ cls: "tw" }).createEl("table");
   rows.forEach((r, i) => {
     const tr = table.createEl("tr");
-    for (const c of r) inline(tr.createEl(i ? "td" : "th"), c.trim());
+    for (const c of r) cell(tr.createEl(i ? "td" : "th"), c.trim());
   });
 }
 

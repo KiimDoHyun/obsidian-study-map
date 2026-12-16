@@ -10,6 +10,8 @@ export interface GraphNode {
   path?: string;
   page?: string;
   abstract?: string;
+  /** Other spellings of a concept (its note's frontmatter `aliases`). */
+  aliases?: string[];
   outline?: OutlineSection[];
   table?: string;
   exam?: number;

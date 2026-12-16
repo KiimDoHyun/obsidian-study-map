@@ -623,6 +623,119 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     const topPx = Math.max(8, Math.min(H - 220, sy(focus) + 24));
     pop.setCssStyles({ top: topPx + "px", maxHeight: H - topPx - 10 + "px" });
   }
+  /* ---------- terms (spec 2.2): other concepts named in a card, explained by their own note's one-line summary ---------- */
+  interface Term {
+    id: string;
+    name: string;
+    abstract: string;
+    page: string;
+  }
+  const TERMS = new Map<string, Term>();
+  const termNames: [string, Term][] = [];
+  for (const n of data.nodes) {
+    if (n.type !== "개념" || !n.abstract) continue;
+    const t: Term = { id: n.id, name: n.label, abstract: clean(n.abstract), page: n.page || "" };
+    TERMS.set(n.id, t);
+    for (const nm of [n.label, ...(n.aliases || [])]) if (nm.replace(/\s/g, "").length >= 3) termNames.push([nm, t]);
+  }
+  termNames.sort((a, b) => b[0].length - a[0].length);
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const TERM_RE = termNames.length
+    ? new RegExp(termNames.map(([nm]) => esc(nm).replace(/\s+/g, "\\s*")).join("|"), "g")
+    : null;
+  const squash = (x: string) => x.replace(/\s/g, "");
+  const termOf = new Map(termNames.map(([nm, t]) => [squash(nm), t]));
+
+  /** Text with **bold**, [[links]] and other concepts' names; a known concept becomes a dotted, pressable term. */
+  function rich(el: HTMLElement, raw: string, self: string) {
+    const seen = new Set<string>([self]);
+    const termSpan = (parent: HTMLElement, text: string, t: Term) => {
+      const sp = parent.createSpan({ cls: "term", text, attr: { tabindex: "0", role: "button", "aria-label": `${t.name}: 뜻 보기` } });
+      const open = (e: Event) => {
+        e.stopPropagation();
+        showTerm(sp, t);
+      };
+      sp.addEventListener("click", open);
+      sp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open(e);
+        }
+      });
+    };
+    const plain = (parent: HTMLElement, text: string) => {
+      if (!TERM_RE) return void parent.appendText(text);
+      let last = 0;
+      for (const m of text.matchAll(TERM_RE)) {
+        const t = termOf.get(squash(m[0]));
+        const at = m.index ?? 0;
+        if (!t || seen.has(t.id)) continue;
+        seen.add(t.id);
+        if (at > last) parent.appendText(text.slice(last, at));
+        termSpan(parent, m[0], t);
+        last = at + m[0].length;
+      }
+      if (last < text.length) parent.appendText(text.slice(last));
+    };
+    let bold: HTMLElement | null = null;
+    for (const part of raw.split(/(\*\*|\[\[[^\]]+\]\])/)) {
+      if (!part) continue;
+      if (part === "**") {
+        bold = bold ? null : el.createEl("b");
+        continue;
+      }
+      const into = bold || el;
+      if (part.startsWith("[[")) {
+        const target = part.slice(2, -2).split("|")[0].split("#")[0].trim();
+        const shown = clean(part);
+        const t = TERMS.get(target);
+        if (t && !seen.has(t.id)) {
+          seen.add(t.id);
+          termSpan(into, shown, t);
+        } else into.appendText(shown);
+        continue;
+      }
+      plain(into, part);
+    }
+  }
+
+  /** The dark bubble under a pressed term. */
+  let tpop: HTMLElement | null = null;
+  let tFor: HTMLElement | null = null;
+  function hideTerm() {
+    if (tpop) tpop.remove();
+    tpop = null;
+    tFor = null;
+  }
+  function showTerm(anchor: HTMLElement, t: Term) {
+    if (tFor === anchor) return hideTerm();
+    hideTerm();
+    const box = pop.createDiv({ cls: "tpop", attr: { role: "dialog", "aria-label": t.name } });
+    box.createEl("b", { text: t.name });
+    box.createEl("p", { text: t.abstract });
+    const row = box.createDiv({ cls: "tprow" });
+    if (t.page) row.createSpan({ text: t.page });
+    const target = [...NODES.values()].find((x) => x.kind === "concept" && x.n.id === t.id);
+    if (target)
+      row.createEl("button", { text: "개념 설명 ›" }).addEventListener("click", (e) => {
+        e.stopPropagation();
+        hideTerm();
+        fly(target);
+      });
+    const pr = pop.getBoundingClientRect();
+    const ar = anchor.getBoundingClientRect();
+    const left = Math.max(8, Math.min(ar.left - pr.left, pr.width - 288));
+    box.setCssStyles({ top: ar.bottom - pr.top + pop.scrollTop + 6 + "px", left: left + "px" });
+    tpop = box;
+    tFor = anchor;
+  }
+  pop.addEventListener("click", (e) => {
+    if (tpop && !tpop.contains(e.target as Node)) hideTerm();
+  });
+  doc.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && tpop) hideTerm();
+  });
+
   function facetsOf(o: ConceptN): Facet[] {
     const ol = o.n.outline || [];
     const out: Facet[] = [];
@@ -631,13 +744,13 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
         const it = s.items[i];
         if (it.d || !it.label) continue;
         const sub: string[] = [];
-        for (let j = i + 1; j < s.items.length && s.items[j].d; j++) sub.push(clean(s.items[j].text));
-        out.push({ label: it.label, text: clean(it.text), sub, point: /시험출제/.test(s.h || "") });
+        for (let j = i + 1; j < s.items.length && s.items[j].d; j++) sub.push(s.items[j].text);
+        out.push({ label: it.label, text: it.text, sub, point: /시험출제/.test(s.h || "") });
       }
     if (!out.length)
       for (const s of ol)
         if (s.items.length && s.h && s.h.trim())
-          out.push({ label: s.h.trim(), text: s.items.map((i) => clean((i.label ? i.label + " " : "") + i.text)).join(" / "), sub: [] });
+          out.push({ label: s.h.trim(), text: s.items.map((i) => (i.label ? i.label + " " : "") + i.text).join(" / "), sub: [] });
     return out;
   }
   const conns = (o: MNode): [MNode, string][] => [
@@ -659,6 +772,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
   }
 
   function popRender(view?: View) {
+    hideTerm();
     const o = focus;
     if (o.kind !== "concept") {
       pop.hidden = true;
@@ -779,7 +893,7 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
     const fs = facetsOf(o);
     const cn = conns(o);
     const cnt = (k: string) => cn.filter((c) => c[1] === k).length;
-    if (n.abstract) pop.createEl("p", { cls: "one", text: clean(n.abstract) });
+    if (n.abstract) rich(pop.createEl("p", { cls: "one" }), n.abstract, n.id);
     {
       const q = qz(o);
       const line = pop.createDiv({ cls: "mstat" });
@@ -816,12 +930,12 @@ export function mountMap(root: HTMLElement, data: MapData, hooks: MapHooks = {})
         d.open = true;
         d.createEl("summary", { text: f.label });
         const body = d.createDiv();
-        if (f.text) body.createEl("p", { text: f.text });
-        for (const x of f.sub) body.createEl("p", { cls: "s", text: (/^→/.test(x) ? "" : "· ") + x });
+        if (f.text) rich(body.createEl("p"), f.text, n.id);
+        for (const x of f.sub) rich(body.createEl("p", { cls: "s" }), (/^→/.test(clean(x)) ? "" : "· ") + x, n.id);
         if (!f.text && !f.sub.length) body.createEl("p", { cls: "s", text: "(내용 없음)" });
         ds.push(d);
       }
-      if (n.table) mdTable(sec.createDiv({ cls: "tbl" }), n.table);
+      if (n.table) mdTable(sec.createDiv({ cls: "tbl" }), n.table, (el, c) => rich(el, c, n.id));
       const sync = () => all.setText(ds.every((d) => d.open) ? "모두 접기" : "모두 펼치기");
       all.addEventListener("click", () => {
         const open = !ds.every((d) => d.open);
