@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section here by the release workflow.
 
+## 0.4.4
+
+- Term bubbles a step clearer: darker grey background, brighter text.
+
 ## 0.4.3
 
 - Softer term bubbles and tooltips: dark grey with light grey text instead of black with white.
